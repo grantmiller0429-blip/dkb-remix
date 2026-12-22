@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@theme {
+  --color-dkb: #003366;
+  --color-dkb-deep: #002244;
+  --color-dkb-bright: #0066CC;
+  --color-paper: #f5f7fa;
+  --color-card: #ffffff;
+  --color-ink: #1a1a1a;
+  --color-muted: #5a6a7a;
+  --color-line: #e0e6ed;
+  --font-sans: "Source Sans 3", system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+}
