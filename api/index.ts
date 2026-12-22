@@ -14,6 +14,146 @@ const DEMO_USER = {
 
 const DEMO_PIN = "123456";
 
+const ACCOUNTS = [
+  {
+    id: "acc-giro",
+    userId: "usr-demo-1",
+    name: "Girokonto",
+    productName: "DKB Girokonto",
+    type: "checking",
+    iban: "DE89 1203 0000 1048 2917 01",
+    bic: "BYLADEM1001",
+    balance: 6842.37,
+    availableBalance: 8842.37,
+    currency: "EUR",
+    overdraftLimit: 2000,
+    status: "active",
+    color: "sky",
+  },
+  {
+    id: "acc-tagesgeld",
+    userId: "usr-demo-1",
+    name: "Tagesgeld",
+    productName: "DKB Tagesgeld",
+    type: "savings",
+    iban: "DE44 1203 0000 1092 8411 02",
+    bic: "BYLADEM1001",
+    balance: 18450,
+    availableBalance: 18450,
+    currency: "EUR",
+    interestRate: 1.75,
+    status: "active",
+    color: "teal",
+  },
+];
+
+const TRANSACTIONS = [
+  {
+    id: "tx-1",
+    accountId: "acc-giro",
+    bookingDate: "2026-12-20",
+    valutaDate: "2026-12-20",
+    counterparty: "Gehalt – Muster GmbH",
+    purpose: "Gehalt Dezember 2026",
+    amount: 4120.5,
+    currency: "EUR",
+    category: "gehalt",
+    status: "booked",
+    kind: "salary",
+  },
+  {
+    id: "tx-2",
+    accountId: "acc-giro",
+    bookingDate: "2026-12-18",
+    valutaDate: "2026-12-18",
+    counterparty: "REWE Markt",
+    purpose: "Lebensmittel",
+    amount: -84.32,
+    currency: "EUR",
+    category: "lebensmittel",
+    status: "booked",
+    kind: "card",
+  },
+  {
+    id: "tx-3",
+    accountId: "acc-giro",
+    bookingDate: "2026-12-15",
+    valutaDate: "2026-12-15",
+    counterparty: "Wohnung Miete",
+    purpose: "Miete Dezember",
+    amount: -1280,
+    currency: "EUR",
+    category: "wohnen",
+    status: "booked",
+    kind: "sepa",
+  },
+  {
+    id: "tx-4",
+    accountId: "acc-tagesgeld",
+    bookingDate: "2026-12-01",
+    valutaDate: "2026-12-01",
+    counterparty: "DKB Zinsen",
+    purpose: "Tagesgeld Zinsen",
+    amount: 26.9,
+    currency: "EUR",
+    category: "zinsen",
+    status: "booked",
+    kind: "interest",
+  },
+  {
+    id: "tx-5",
+    accountId: "acc-giro",
+    bookingDate: "2026-12-12",
+    valutaDate: "2026-12-12",
+    counterparty: "Spotify",
+    purpose: "Abo",
+    amount: -10.99,
+    currency: "EUR",
+    category: "abos",
+    status: "booked",
+    kind: "card",
+  },
+];
+
+const CARDS = [
+  {
+    id: "card-1",
+    accountId: "acc-giro",
+    holderName: "LENA BERGMANN",
+    type: "Visa Debit",
+    label: "Hauptkarte",
+    maskedNumber: "**** **** **** 4821",
+    last4: "4821",
+    expiry: "12/28",
+    demoCvv: "***",
+    status: "active",
+    onlinePayments: true,
+    foreignPayments: true,
+    contactless: true,
+    applePay: true,
+    googlePay: false,
+    dailyLimit: 2000,
+    monthlyLimit: 5000,
+    monthlySpent: 842.15,
+    pinLastChanged: "2025-03-10",
+  },
+];
+
+const MESSAGES = [
+  {
+    id: "msg-1",
+    category: "Kontoauszug",
+    title: "Kontoauszug November 2026",
+    preview: "Ihr Kontoauszug steht bereit.",
+    body: "Der Kontoauszug für November 2026 wurde erstellt.",
+    date: "2026-12-01",
+    read: false,
+    archived: false,
+    hasAttachment: true,
+    attachmentName: "Kontoauszug_Nov_2026.pdf",
+  },
+];
+
 function sendJson(res: ServerResponse, status: number, data: unknown, headers?: Record<string, string>) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -44,23 +184,27 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const path = url.pathname;
     const method = (req.method || "GET").toUpperCase();
 
+    // Health
     if (method === "GET" && path === "/api/health") {
-      sendJson(res, 200, { status: "ok", demo: true });
+      sendJson(res, 200, { status: "ok", demoMode: true });
       return;
     }
 
+    // Auth
     if (method === "POST" && path === "/api/auth/login") {
       const body = await readBody(req);
       const loginName = String(body.loginName || "").trim().toLowerCase();
       const pin = String(body.pin || "");
-
       if (loginName === "demo.dkb" && pin === DEMO_PIN) {
         const token = crypto.randomBytes(16).toString("hex");
-        const cookie = `dkb_demo_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`;
-        sendJson(res, 200, { status: "authenticated", token, user: DEMO_USER }, { "Set-Cookie": cookie });
+        sendJson(
+          res,
+          200,
+          { status: "authenticated", token, user: DEMO_USER },
+          { "Set-Cookie": `dkb_demo_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800` }
+        );
         return;
       }
-
       sendJson(res, 401, { error: "Anmeldedaten ungültig. Demo: demo.dkb / 123456" });
       return;
     }
@@ -70,19 +214,160 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return;
     }
 
+    if (method === "POST" && path === "/api/auth/logout") {
+      sendJson(res, 200, { ok: true }, { "Set-Cookie": "dkb_demo_session=; Path=/; Max-Age=0" });
+      return;
+    }
+
+    // Accounts
     if (method === "GET" && path === "/api/accounts") {
       sendJson(res, 200, {
-        accounts: [
-          { id: "acc-giro", name: "Girokonto", balance: 6842.37, availableBalance: 8842.37, iban: "DE89 1203 0000 1048 2917 01", type: "checking" },
-          { id: "acc-tagesgeld", name: "Tagesgeld", balance: 18450, availableBalance: 18450, iban: "DE44 1203 0000 1092 8411 02", type: "savings" },
-        ],
+        accounts: ACCOUNTS,
         totalLiquidity: 25292.37,
+        totalAssets: 38920.5,
+        depotValue: 13628.13,
+        depotGain: 842.3,
+        depotGainPct: 6.6,
       });
       return;
     }
 
-    if (method === "POST" && path === "/api/auth/logout") {
-      sendJson(res, 200, { ok: true }, { "Set-Cookie": "dkb_demo_session=; Path=/; Max-Age=0" });
+    // Transactions
+    if (method === "GET" && path === "/api/transactions") {
+      let list = [...TRANSACTIONS];
+      const accountId = url.searchParams.get("accountId");
+      const category = url.searchParams.get("category");
+      const direction = url.searchParams.get("direction");
+      const q = url.searchParams.get("q")?.toLowerCase();
+
+      if (accountId && accountId !== "all") list = list.filter((t) => t.accountId === accountId);
+      if (category && category !== "all") list = list.filter((t) => t.category === category);
+      if (direction === "in") list = list.filter((t) => t.amount > 0);
+      if (direction === "out") list = list.filter((t) => t.amount < 0);
+      if (q) {
+        list = list.filter(
+          (t) =>
+            t.counterparty.toLowerCase().includes(q) ||
+            t.purpose.toLowerCase().includes(q)
+        );
+      }
+
+      sendJson(res, 200, { transactions: list, total: list.length });
+      return;
+    }
+
+    // Cards
+    if (method === "GET" && path === "/api/cards") {
+      sendJson(res, 200, { cards: CARDS });
+      return;
+    }
+
+    // Messages
+    if (method === "GET" && path === "/api/messages") {
+      sendJson(res, 200, { messages: MESSAGES, unreadCount: 1 });
+      return;
+    }
+
+    // Recipients
+    if (method === "GET" && path === "/api/recipients") {
+      sendJson(res, 200, {
+        recipients: [
+          { id: "rec-1", name: "Max Mustermann", iban: "DE12 3456 7890 1234 5678 90", bic: "COBADEFFXXX" },
+          { id: "rec-2", name: "Anna Beispiel", iban: "DE98 7654 3210 9876 5432 10", bic: "BYLADEM1001" },
+        ],
+      });
+      return;
+    }
+
+    // Standing orders
+    if (method === "GET" && path === "/api/standing-orders") {
+      sendJson(res, 200, {
+        standingOrders: [
+          {
+            id: "so-1",
+            accountId: "acc-giro",
+            recipient: "Wohnung Miete",
+            iban: "DE11 2222 3333 4444 5555 66",
+            amount: 1280,
+            purpose: "Miete",
+            interval: "monthly",
+            executionDay: 1,
+            nextExecution: "2027-01-01",
+            status: "active",
+          },
+        ],
+      });
+      return;
+    }
+
+    // Depot
+    if (method === "GET" && path === "/api/depot") {
+      sendJson(res, 200, {
+        holdings: [
+          {
+            id: "h1",
+            isin: "IE00B4L5Y983",
+            wkn: "A0RPWH",
+            name: "iShares Core MSCI World",
+            shortName: "MSCI World",
+            assetClass: "ETF",
+            quantity: 42,
+            avgBuyPrice: 78.2,
+            currentPrice: 89.45,
+            dayChangePct: 0.4,
+          },
+        ],
+        orders: [],
+        totalValue: 3756.9,
+        totalCost: 3284.4,
+        totalGain: 472.5,
+        totalGainPct: 14.4,
+        performance: [
+          { date: "2026-11-01", value: 3400 },
+          { date: "2026-12-01", value: 3650 },
+          { date: "2026-12-22", value: 3756.9 },
+        ],
+      });
+      return;
+    }
+
+    // Analytics
+    if (method === "GET" && path === "/api/analytics") {
+      sendJson(res, 200, {
+        totalIncome: 4147.4,
+        totalExpenses: 1375.31,
+        netSavings: 2772.09,
+        savingsRate: 66.8,
+        monthly: [
+          { month: "2026-10", income: 3980, expenses: 1520 },
+          { month: "2026-11", income: 4050, expenses: 1410 },
+          { month: "2026-12", income: 4147.4, expenses: 1375.31 },
+        ],
+        categories: [
+          { category: "wohnen", amount: 1280, percentage: 93.1, count: 1 },
+          { category: "lebensmittel", amount: 84.32, percentage: 6.1, count: 1 },
+          { category: "abos", amount: 10.99, percentage: 0.8, count: 1 },
+        ],
+      });
+      return;
+    }
+
+    // Profile update (no-op success)
+    if (method === "PATCH" && path === "/api/profile") {
+      sendJson(res, 200, { user: DEMO_USER });
+      return;
+    }
+
+    // Demo reset
+    if (method === "POST" && path === "/api/demo/reset") {
+      const token = crypto.randomBytes(16).toString("hex");
+      sendJson(res, 200, { ok: true, token, message: "Demo-Daten zurückgesetzt." });
+      return;
+    }
+
+    // Safe fallback for any other route the UI might call
+    if (path.startsWith("/api/")) {
+      sendJson(res, 200, { ok: true, demo: true });
       return;
     }
 
