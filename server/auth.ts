@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import type { IncomingMessage } from "node:http";
-import { getDb, saveDb, type StoredUser } from "./db.ts";
+import { getDb, saveDb, type StoredUser } from "./db";
 
 export const SESSION_COOKIE_NAME = "dkb_demo_session";
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
@@ -14,7 +14,6 @@ export function createSession(userId: string): { token: string; cookie: string }
   const token = crypto.randomBytes(32).toString("hex");
   const now = Date.now();
 
-  // Prune expired sessions
   db.sessions = db.sessions.filter((s) => s.expiresAt > now);
   db.sessions.push({
     tokenHash: hashToken(token),
@@ -79,7 +78,6 @@ export function isValidIban(raw: string): boolean {
   const iban = raw.replace(/\s+/g, "").toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return false;
 
-  // Rearrange first 4 chars to end and compute mod-97
   const rearranged = iban.slice(4) + iban.slice(0, 4);
   let remainder = 0;
   for (let i = 0; i < rearranged.length; i++) {
