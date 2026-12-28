@@ -1,9 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import crypto from "node:crypto";
 
-const DEMO_USER = {
-  id: "usr-demo-1",
-  loginName: "demo.dkb",
+const BANKING_USER = {
+  id: "usr-bank-1",
+  loginName: "kunde.dkb",
   fullName: "Lena Bergmann",
   email: "lena.bergmann@example.de",
   phone: "+49 170 •••• 482",
@@ -12,12 +12,12 @@ const DEMO_USER = {
   preferences: { darkMode: false, privacyMode: false, pushTransactions: true, pushSecurity: true, pushOffers: false, language: "de" },
 };
 
-const DEMO_PIN = "123456";
+const ACCOUNT_PIN = "123456";
 
 const ACCOUNTS = [
   {
     id: "acc-giro",
-    userId: "usr-demo-1",
+    userId: "usr-bank-1",
     name: "Girokonto",
     productName: "DKB Girokonto",
     type: "checking",
@@ -32,7 +32,7 @@ const ACCOUNTS = [
   },
   {
     id: "acc-tagesgeld",
-    userId: "usr-demo-1",
+    userId: "usr-bank-1",
     name: "Tagesgeld",
     productName: "DKB Tagesgeld",
     type: "savings",
@@ -125,7 +125,7 @@ const CARDS = [
     maskedNumber: "**** **** **** 4821",
     last4: "4821",
     expiry: "12/28",
-    demoCvv: "***",
+    cvv: "***",
     status: "active",
     onlinePayments: true,
     foreignPayments: true,
@@ -186,7 +186,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     // Health
     if (method === "GET" && path === "/api/health") {
-      sendJson(res, 200, { status: "ok", demoMode: true });
+      sendJson(res, 200, { status: "ok" });
       return;
     }
 
@@ -195,27 +195,27 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       const body = await readBody(req);
       const loginName = String(body.loginName || "").trim().toLowerCase();
       const pin = String(body.pin || "");
-      if (loginName === "demo.dkb" && pin === DEMO_PIN) {
+      if (loginName === "kunde.dkb" && pin === ACCOUNT_PIN) {
         const token = crypto.randomBytes(16).toString("hex");
         sendJson(
           res,
           200,
-          { status: "authenticated", token, user: DEMO_USER },
-          { "Set-Cookie": `dkb_demo_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800` }
+          { status: "authenticated", token, user: BANKING_USER },
+          { "Set-Cookie": `dkb_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800` }
         );
         return;
       }
-      sendJson(res, 401, { error: "Anmeldedaten ungültig. Demo: demo.dkb / 123456" });
+      sendJson(res, 401, { error: "Anmeldedaten ungültig. Zugang: kunde.dkb / 123456" });
       return;
     }
 
     if (method === "GET" && path === "/api/auth/me") {
-      sendJson(res, 200, { user: DEMO_USER, unreadMessages: 1, demoMode: true });
+      sendJson(res, 200, { user: BANKING_USER, unreadMessages: 1 });
       return;
     }
 
     if (method === "POST" && path === "/api/auth/logout") {
-      sendJson(res, 200, { ok: true }, { "Set-Cookie": "dkb_demo_session=; Path=/; Max-Age=0" });
+      sendJson(res, 200, { ok: true }, { "Set-Cookie": "dkb_session=; Path=/; Max-Age=0" });
       return;
     }
 
@@ -354,20 +354,20 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     // Profile update (no-op success)
     if (method === "PATCH" && path === "/api/profile") {
-      sendJson(res, 200, { user: DEMO_USER });
+      sendJson(res, 200, { user: BANKING_USER });
       return;
     }
 
-    // Demo reset
-    if (method === "POST" && path === "/api/demo/reset") {
+    // Reset data
+    if (method === "POST" && path === "/api/reset") {
       const token = crypto.randomBytes(16).toString("hex");
-      sendJson(res, 200, { ok: true, token, message: "Demo-Daten zurückgesetzt." });
+      sendJson(res, 200, { ok: true, token, message: "Daten zurückgesetzt." });
       return;
     }
 
     // Safe fallback for any other route the UI might call
     if (path.startsWith("/api/")) {
-      sendJson(res, 200, { ok: true, demo: true });
+      sendJson(res, 200, { ok: true });
       return;
     }
 

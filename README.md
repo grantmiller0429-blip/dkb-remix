@@ -1,11 +1,11 @@
 # dkb-remix
 
-Modern demo online banking prototype modeled after the current **DKB (Deutsche Kreditbank AG)** digital banking experience (`#148DEA` brand blue, dark-mode support, card-based UI) paired with a full local TypeScript backend API.
+Modern online banking interface modeled after the **DKB (Deutsche Kreditbank AG)** digital banking experience (`#148DEA` brand blue, dark-mode support, card-based UI) paired with a full local TypeScript backend API.
 
-> **Disclaimer:** Not a real bank and not connected to any real account. All balances, cards, securities, IBANs, and transactions are fictional demo data.
+> **Disclaimer:** Not a real bank and not connected to any real account. All balances, cards, securities, IBANs, and transactions are fictional.
 
-## Demo Credentials
-- **Anmeldename:** `demo.dkb`
+## Zugangsdaten
+- **Anmeldename:** `kunde.dkb`
 - **Passwort / PIN:** `123456`
 - Simulated **DKB-App Freigabe (2FA)** confirmation is shown for login and transfers ≥ 1.000 €.
 
@@ -17,12 +17,12 @@ Modern demo online banking prototype modeled after the current **DKB (Deutsche K
   - **Überweisen** with SEPA transfer, Echtzeit-Überweisung, internal Umbuchung, IBAN mod-97 validation, saved recipients, and full **Daueraufträge** CRUD
   - **Kartenverwaltung** with interactive Visa Debit & Credit renders, freeze/unfreeze, online/foreign/contactless toggles, spending limit slider, and simulated PIN change
   - **Depot** with SVG performance chart, ETF/stock/bond holdings, and simulated buy/sell orders settled against the Girokonto
-  - **Postfach** with inbox/archive, read/unread state, unread badge, and downloadable demo statements
+  - **Postfach** with inbox/archive, read/unread state, unread badge, and downloadable statements
   - **Analysen** with monthly cashflow comparison and category spending breakdown
-  - **Einstellungen** for profile updates, dark mode, privacy mode, and one-click demo data reset
+  - **Einstellungen** for profile updates, dark mode, privacy mode, and one-click data reset
 - **Backend (`server/` + `api/`):**
   - Zero-dependency Node TypeScript HTTP API mounted seamlessly in Vite dev/preview middleware, standalone `npm run start`, and Vercel (`api/index.ts`)
-  - Scrypt password hashing, signed session tokens (`HttpOnly` cookie + Bearer fallback), IBAN mod-97 validation, persistent JSON store (`server/data/dkb-demo.json`) with read-only serverless fallback
+  - Scrypt password hashing, signed session tokens (`HttpOnly` cookie + Bearer fallback), IBAN mod-97 validation, persistent JSON store (`server/data/dkb.json`) with read-only serverless fallback
 
 ## Scripts
 ```bash

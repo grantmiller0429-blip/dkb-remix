@@ -17,7 +17,7 @@ import {
   getAuthenticatedUser,
   isValidIban,
 } from "./auth";
-import { DEMO_LOGIN_NAME, DEMO_PIN, getDb, resetDb, sanitizeUser, saveDb, verifyPassword } from "./db";
+import { ACCOUNT_LOGIN_NAME, ACCOUNT_PIN, getDb, resetDb, sanitizeUser, saveDb, verifyPassword } from "./db";
 
 const TRANSFER_2FA_THRESHOLD = 1000;
 const CHALLENGE_TTL_MS = 1000 * 60 * 5;
@@ -41,7 +41,6 @@ function sendJson(
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
-    "X-DKB-Demo-Mode": "true",
     ...extraHeaders,
   });
   res.end(payload);
@@ -82,7 +81,7 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
 
   try {
     if (method === "GET" && pathname === "/api/health") {
-      sendJson(res, 200, { status: "ok", service: "dkb-remix-demo-api", demoMode: true, timestamp: new Date().toISOString() });
+      sendJson(res, 200, { status: "ok", service: "dkb-remix-api", timestamp: new Date().toISOString() });
       return;
     }
 
@@ -101,11 +100,11 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
       const valid = user ? verifyPassword(pin, user.passwordSalt, user.passwordHash) : false;
 
       if (!user || !valid) {
-        sendJson(res, 401, { error: `Anmeldedaten ungültig. Demo-Zugang: ${DEMO_LOGIN_NAME} / ${DEMO_PIN}` });
+        sendJson(res, 401, { error: `Anmeldedaten ungültig. Zugang: ${ACCOUNT_LOGIN_NAME} / ${ACCOUNT_PIN}` });
         return;
       }
 
-      // For demo reliability on serverless, skip 2FA by default or honor skip2fa
+      // On serverless deployments, skip 2FA by default or honor skip2fa
       if (body.skip2fa !== false) {
         const { token, cookie } = createSession(user.id);
         sendJson(res, 200, { status: "authenticated", token, user: sanitizeUser(user) }, { "Set-Cookie": cookie });
@@ -186,7 +185,14 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
     if (method === "GET" && pathname === "/api/auth/me") {
       const db = getDb();
       const unreadMessages = db.messages.filter((m) => !m.read && !m.archived).length;
-      sendJson(res, 200, { user: sanitizeUser(user), unreadMessages, demoMode: true });
+      sendJson(res, 200, { user: sanitizeUser(user), unreadMessages });
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/reset") {
+      resetDb();
+      const token = createSession(user.id).token;
+      sendJson(res, 200, { ok: true, token, message: "Daten zurückgesetzt." });
       return;
     }
 
@@ -210,7 +216,7 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
   } catch (err) {
     console.error(err);
     if (!res.headersSent) {
-      sendJson(res, 500, { error: "Interner Serverfehler im Demo-Backend." });
+      sendJson(res, 500, { error: "Interner Serverfehler." });
     }
   }
 }

@@ -24,7 +24,7 @@ export interface StoredSession {
   expiresAt: number;
 }
 
-export interface DemoDatabase {
+export interface BankingDatabase {
   version: number;
   seededAt: string;
   users: StoredUser[];
@@ -40,8 +40,8 @@ export interface DemoDatabase {
   savedRecipients: SavedRecipient[];
 }
 
-export const DEMO_LOGIN_NAME = "demo.dkb";
-export const DEMO_PIN = "123456";
+export const ACCOUNT_LOGIN_NAME = "kunde.dkb";
+export const ACCOUNT_PIN = "123456";
 
 export function hashPassword(password: string, salt?: string): { salt: string; hash: string } {
   const actualSalt = salt ?? crypto.randomBytes(16).toString("hex");
@@ -56,13 +56,13 @@ export function verifyPassword(password: string, salt: string, expectedHash: str
   return crypto.timingSafeEqual(computed, expected);
 }
 
-export function createSeedDatabase(): DemoDatabase {
-  const { salt, hash } = hashPassword(DEMO_PIN);
-  const userId = "usr-demo-1";
+export function createSeedDatabase(): BankingDatabase {
+  const { salt, hash } = hashPassword(ACCOUNT_PIN);
+  const userId = "usr-bank-1";
 
   const user: StoredUser = {
     id: userId,
-    loginName: DEMO_LOGIN_NAME,
+    loginName: ACCOUNT_LOGIN_NAME,
     fullName: "Lena Bergmann",
     email: "lena.bergmann@example.de",
     phone: "+49 170 •••• 482",
@@ -151,8 +151,8 @@ export function createSeedDatabase(): DemoDatabase {
   ];
 
   const cards: Card[] = [
-    { id: "card-debit", accountId: "acc-giro", holderName: "LENA BERGMANN", type: "Visa Debit", label: "DKB Visa Debitkarte", maskedNumber: "4912 •••• •••• 7482", last4: "7482", expiry: "08/29", demoCvv: "418", status: "active", onlinePayments: true, foreignPayments: true, contactless: true, applePay: true, googlePay: false, dailyLimit: 2500, monthlyLimit: 7500, monthlySpent: 938.57, pinLastChanged: "2025-11-04" },
-    { id: "card-credit", accountId: "acc-credit", holderName: "LENA BERGMANN", type: "Visa Credit", label: "DKB Visa Kreditkarte", maskedNumber: "4539 •••• •••• 3019", last4: "3019", expiry: "11/28", demoCvv: "927", status: "active", onlinePayments: true, foreignPayments: true, contactless: true, applePay: true, googlePay: true, dailyLimit: 3000, monthlyLimit: 5000, monthlySpent: 486.45, pinLastChanged: "2024-06-18" },
+    { id: "card-debit", accountId: "acc-giro", holderName: "LENA BERGMANN", type: "Visa Debit", label: "DKB Visa Debitkarte", maskedNumber: "4912 •••• •••• 7482", last4: "7482", expiry: "08/29", cvv: "418", status: "active", onlinePayments: true, foreignPayments: true, contactless: true, applePay: true, googlePay: false, dailyLimit: 2500, monthlyLimit: 7500, monthlySpent: 938.57, pinLastChanged: "2025-11-04" },
+    { id: "card-credit", accountId: "acc-credit", holderName: "LENA BERGMANN", type: "Visa Credit", label: "DKB Visa Kreditkarte", maskedNumber: "4539 •••• •••• 3019", last4: "3019", expiry: "11/28", cvv: "927", status: "active", onlinePayments: true, foreignPayments: true, contactless: true, applePay: true, googlePay: true, dailyLimit: 3000, monthlyLimit: 5000, monthlySpent: 486.45, pinLastChanged: "2024-06-18" },
   ];
 
   const standingOrders: StandingOrder[] = [
@@ -167,7 +167,7 @@ export function createSeedDatabase(): DemoDatabase {
 
   const depotOrders: DepotOrder[] = [];
   const messages: MailboxMessage[] = [
-    { id: "msg-1", category: "Kontoauszug", title: "Finanzstatus Dezember 2026", preview: "Ihr monatlicher Kontoauszug steht bereit.", body: "Demo-Kontoauszug.", date: "2026-12-20", read: false, archived: false, hasAttachment: false },
+    { id: "msg-1", category: "Kontoauszug", title: "Finanzstatus Dezember 2026", preview: "Ihr monatlicher Kontoauszug steht bereit.", body: "Kontoauszug.", date: "2026-12-20", read: false, archived: false, hasAttachment: false },
   ];
   const savedRecipients: SavedRecipient[] = [
     { id: "rec-1", name: "Jonas Bergmann", iban: "DE12 1203 0000 1077 5309 03", bic: "BYLADEM1001" },
@@ -190,20 +190,20 @@ export function createSeedDatabase(): DemoDatabase {
   };
 }
 
-let memoryDb: DemoDatabase | null = null;
+let memoryDb: BankingDatabase | null = null;
 
-export function getDb(): DemoDatabase {
+export function getDb(): BankingDatabase {
   if (!memoryDb) {
     memoryDb = createSeedDatabase();
   }
   return memoryDb;
 }
 
-export function saveDb(db: DemoDatabase): void {
+export function saveDb(db: BankingDatabase): void {
   memoryDb = db;
 }
 
-export function resetDb(): DemoDatabase {
+export function resetDb(): BankingDatabase {
   memoryDb = createSeedDatabase();
   return memoryDb;
 }

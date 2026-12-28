@@ -42,7 +42,7 @@ const PAGE_META: Record<AppRoute, { title: string; subtitle: string }> = {
   },
   settings: {
     title: "Einstellungen & Profil",
-    subtitle: "Persönliche Daten, Darstellung und Demo-Verwaltung",
+    subtitle: "Persönliche Daten und Darstellung",
   },
 };
 
@@ -56,7 +56,7 @@ function BankingApp() {
         <div className="flex flex-col items-center gap-3">
           <div className="h-9 w-9 animate-spin rounded-full border-3 border-dkb border-t-transparent" />
           <p className="text-sm font-medium text-muted dark:text-slate-400">
-            DKB Demo-Banking wird geladen …
+            DKB Web-Banking wird geladen …
           </p>
         </div>
       </div>

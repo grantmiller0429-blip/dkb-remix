@@ -6,7 +6,7 @@ import { handleApiRequest } from "./server/api.ts";
 
 function dkbApiDevPlugin(): Plugin {
   return {
-    name: "dkb-demo-api",
+    name: "dkb-api",
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         if (req.url && req.url.startsWith("/api/")) {

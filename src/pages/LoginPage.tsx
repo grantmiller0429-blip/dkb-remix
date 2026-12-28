@@ -17,7 +17,7 @@ import { api, type LoginChallengeResponse } from "@/lib/api";
 
 export function LoginPage() {
   const { darkMode, toggleDarkMode, setAuthenticatedUser, toast } = useApp();
-  const [loginName, setLoginName] = useState("demo.dkb");
+  const [loginName, setLoginName] = useState("kunde.dkb");
   const [pin, setPin] = useState("123456");
   const [showPin, setShowPin] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -54,7 +54,7 @@ export function LoginPage() {
         setAuthenticatedUser(res.user, res.token);
         toast(`Erfolgreich angemeldet, ${res.user.fullName.split(" ")[0]}!`);
       } else if (res.status === "rejected") {
-        toast("Anmeldung wurde in der Demo-App abgelehnt.", "info");
+        toast("Anmeldung wurde abgelehnt.", "info");
       }
     } catch (err) {
       setChallenge(null);
@@ -72,11 +72,11 @@ export function LoginPage() {
           <Wordmark showTagline />
           <div className="flex items-center gap-3">
             <span className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30 sm:inline-flex">
-              Demo-Prototyp · Kein echtes Konto
+              Kein echtes Konto
             </span>
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted dark:text-slate-400">
               <Lock className="h-3.5 w-3.5 text-emerald-500" />
-              Sicherer Demo-Bereich
+              Sicherer Login-Bereich
             </span>
             <button
               type="button"
@@ -104,7 +104,7 @@ export function LoginPage() {
                 Anmelden
               </h1>
               <p className="mt-1.5 text-sm text-muted dark:text-slate-400">
-                Melde dich im interaktiven DKB Demo-Banking an. Alle Daten werden lokal simuliert.
+                Melde dich im DKB Web-Banking an. Alle Daten werden lokal verwaltet.
               </p>
             </div>
 
@@ -131,7 +131,7 @@ export function LoginPage() {
                   autoComplete="username"
                   value={loginName}
                   onChange={(e) => setLoginName(e.target.value)}
-                  placeholder="z. B. demo.dkb"
+                  placeholder="z. B. kunde.dkb"
                   className="dkb-input"
                 />
               </div>
@@ -174,16 +174,16 @@ export function LoginPage() {
               </button>
             </form>
 
-            {/* Demo Credentials Hint */}
+            {/* Credentials Hint */}
             <div className="mt-6 rounded-2xl border border-line bg-canvas p-4 dark:border-slate-700/70 dark:bg-slate-900/50">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted dark:text-slate-400">
-                  Demo-Zugangsdaten
+                  Zugangsdaten
                 </p>
                 <button
                   type="button"
                   onClick={() => {
-                    setLoginName("demo.dkb");
+                    setLoginName("kunde.dkb");
                     setPin("123456");
                     setError("");
                   }}
@@ -195,7 +195,7 @@ export function LoginPage() {
               <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-lg bg-white px-3 py-2 dark:bg-slate-800/80">
                   <span className="block text-muted dark:text-slate-400">Anmeldename</span>
-                  <span className="font-mono font-semibold text-ink dark:text-white">demo.dkb</span>
+                  <span className="font-mono font-semibold text-ink dark:text-white">kunde.dkb</span>
                 </div>
                 <div className="rounded-lg bg-white px-3 py-2 dark:bg-slate-800/80">
                   <span className="block text-muted dark:text-slate-400">Passwort</span>
@@ -210,13 +210,13 @@ export function LoginPage() {
         <section className="space-y-6 lg:col-span-6">
           <div className="rounded-3xl bg-gradient-to-br from-dkb-navy via-[#0e2a4f] to-[#0d5fa3] p-8 text-white shadow-xl sm:p-10">
             <p className="text-xs font-bold uppercase tracking-widest text-sky-300">
-              Das kann Bank · Prototyp
+              DKB Web-Banking
             </p>
             <h2 className="mt-3 text-3xl font-bold leading-tight sm:text-4xl">
-              Dein modernes Online-Banking mit echtem Demo-Backend.
+              Dein modernes Online-Banking.
             </h2>
             <p className="mt-4 text-sm leading-6 text-sky-100/90">
-              Dieser Prototyp bildet das aktuelle DKB Web-Banking-Erlebnis inklusive
+              Dieses Web-Banking-Erlebnis umfasst
               Finanzstatus, Echtzeit-Überweisung, Daueraufträgen, Kartensteuerung,
               Depot-Orders, Postfach und 2FA-Freigabe nach – komplett lokal und ohne
               Verbindung zu echten Bankkonten.
@@ -245,8 +245,8 @@ export function LoginPage() {
               Transparenz-Hinweis
             </h3>
             <p className="mt-1.5 text-xs leading-5 text-muted dark:text-slate-400">
-              Bitte gib niemals echte Bankdaten, Passwörter oder PINs ein. Dieses Projekt ist ein
-              unabhängiger Design- und Technik-Prototyp und steht in keiner Verbindung zur
+              Bitte gib niemals echte Bankdaten, Passwörter oder PINs ein. Dieses Projekt steht
+              in keiner Verbindung zur
               Deutschen Kreditbank AG.
             </p>
           </div>
@@ -254,7 +254,7 @@ export function LoginPage() {
       </main>
 
       <footer className="border-t border-line bg-white px-4 py-5 text-center text-xs text-muted dark:border-slate-800 dark:bg-[#0a192e] dark:text-slate-400">
-        DKB Remix Demo-Prototyp · Keine echte Banking-Sitzung · Daten jederzeit über „Reset“ zurücksetzbar
+        DKB Remix · Keine echte Banking-Sitzung · Daten jederzeit über „Reset“ zurücksetzbar
       </footer>
 
       <TwoFactorModal

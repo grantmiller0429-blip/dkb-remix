@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { getDb, saveDb, type StoredUser } from "./db";
 
-export const SESSION_COOKIE_NAME = "dkb_demo_session";
+export const SESSION_COOKIE_NAME = "dkb_session";
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
 function hashToken(token: string): string {

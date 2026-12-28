@@ -71,7 +71,7 @@ export function DepotPage() {
         <div className="dkb-card flex flex-col justify-between p-6 lg:col-span-5">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted dark:text-slate-400">
-              Depotbestand (Demo)
+              Depotbestand
             </p>
             <p className="tabular-nums mt-2 text-4xl font-extrabold tracking-tight text-ink dark:text-white">
               {formatCurrency(depot.totalValue, privacyMode)}
@@ -272,7 +272,7 @@ export function DepotPage() {
                 </span>
               </div>
               <div className="mt-1 flex justify-between">
-                <span className="text-muted">Demo-Orderentgelt</span>
+                <span className="text-muted">Orderentgelt</span>
                 <span className="tabular-nums font-semibold">1,50 €</span>
               </div>
               <div className="mt-2 flex justify-between border-t border-line pt-2 text-sm font-bold dark:border-slate-700">
@@ -294,7 +294,7 @@ export function DepotPage() {
               disabled={submitting}
               className="dkb-btn-primary h-11 w-full"
             >
-              {submitting ? "Wird ausgeführt …" : "Demo-Order ausführen"}
+              {submitting ? "Wird ausgeführt …" : "Order ausführen"}
             </button>
           </form>
         </div>

@@ -29,7 +29,7 @@ interface AppContextValue {
   toggleDarkMode: () => void;
   togglePrivacyMode: () => void;
   logout: () => Promise<void>;
-  resetDemo: () => Promise<void>;
+  resetData: () => Promise<void>;
   toast: (message: string, tone?: ToastItem["tone"]) => void;
 }
 
@@ -123,8 +123,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setUnreadMessages(0);
   }, []);
 
-  const resetDemo = useCallback(async () => {
-    const res = await api.resetDemo();
+  const resetData = useCallback(async () => {
+    const res = await api.resetData();
     await refreshSession();
     refreshData();
     toast(res.message, "info");
@@ -146,7 +146,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         toggleDarkMode,
         togglePrivacyMode,
         logout,
-        resetDemo,
+        resetData,
         toast,
       }}
     >

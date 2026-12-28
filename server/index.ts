@@ -54,5 +54,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`DKB Demo Server running at http://localhost:${PORT}`);
+  console.log(`DKB Server running at http://localhost:${PORT}`);
 });

@@ -379,7 +379,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (r: AppRoute) => voi
           <section className="dkb-card p-5 sm:p-6">
             <h2 className="text-lg font-bold text-ink dark:text-white">Schnell umbuchen</h2>
             <p className="mt-0.5 text-xs text-muted dark:text-slate-400">
-              Sofortige Umbuchung zwischen deinen eigenen Demo-Konten
+              Sofortige Umbuchung zwischen deinen eigenen Konten
             </p>
             <form onSubmit={handleQuickTransfer} className="mt-4 space-y-3">
               <div className="grid grid-cols-2 gap-3">

@@ -130,14 +130,14 @@ export function CardsPage() {
                 </div>
                 <div className="text-right">
                   <span className="block text-[10px] uppercase tracking-wider text-white/60">
-                    CVV (Demo)
+                    CVV
                   </span>
                   <button
                     type="button"
                     onClick={() => setShowCvv((s) => !s)}
                     className="inline-flex items-center gap-1 font-mono font-semibold hover:text-sky-200 cursor-pointer"
                   >
-                    {showCvv ? card.demoCvv : "•••"}
+                    {showCvv ? card.cvv : "•••"}
                     {showCvv ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
                   </button>
                 </div>
@@ -310,14 +310,14 @@ export function CardsPage() {
                 <div>
                   <p className="text-sm font-semibold text-ink dark:text-white">Wunsch-PIN ändern</p>
                   <p className="text-xs text-muted dark:text-slate-400">
-                    Simulierte PIN-Aktualisierung für die Demo-Karte
+                    PIN-Aktualisierung für die Karte
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 disabled={updating}
-                onClick={() => void patchCard({ resetPin: true }, "Demo-Wunsch-PIN aktualisiert.")}
+                onClick={() => void patchCard({ resetPin: true }, "Wunsch-PIN aktualisiert.")}
                 className="dkb-btn-secondary"
               >
                 PIN ändern

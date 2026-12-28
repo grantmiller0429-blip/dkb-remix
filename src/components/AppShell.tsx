@@ -69,7 +69,7 @@ export function AppShell({
     toggleDarkMode,
     togglePrivacyMode,
     logout,
-    resetDemo,
+    resetData,
   } = useApp();
 
   const initials = (user?.fullName ?? "DB")
@@ -85,9 +85,6 @@ export function AppShell({
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-white px-4 py-5 dark:border-slate-800/80 dark:bg-[#0a192e] lg:flex">
         <div className="flex items-center justify-between px-2">
           <Wordmark />
-          <span className="rounded-full bg-dkb-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-dkb dark:bg-sky-500/15 dark:text-sky-300">
-            Demo
-          </span>
         </div>
 
         <nav className="mt-8 flex-1 space-y-1">
@@ -131,7 +128,7 @@ export function AppShell({
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-ink dark:text-white">
-                {user?.fullName ?? "Demo-Konto"}
+                {user?.fullName ?? "Mein Konto"}
               </p>
               <p className="truncate text-xs text-muted dark:text-slate-400">
                 {user?.tier ?? "Aktivstatus"}
@@ -142,8 +139,8 @@ export function AppShell({
           <div className="flex gap-1.5">
             <button
               type="button"
-              onClick={() => void resetDemo()}
-              title="Demo-Daten zurücksetzen"
+              onClick={() => void resetData()}
+              title="Daten zurücksetzen"
               className="dkb-btn-secondary flex-1 !py-2 !text-xs"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -172,7 +169,7 @@ export function AppShell({
             </div>
 
             <div className="hidden items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 lg:inline-flex">
-              Prototyp · Simulierte Demo-Daten · Keine echte Bankverbindung
+              Keine echte Bankverbindung
             </div>
 
             <div className="flex items-center gap-2">
@@ -237,7 +234,7 @@ export function AppShell({
           <div className="animate-fade-in">{children}</div>
 
           <footer className="mt-12 border-t border-line pt-5 text-center text-xs text-muted dark:border-slate-800 dark:text-slate-500">
-            DKB Remix · Unabhängiger Demo-Prototyp · Alle Konten, Salden, Karten und Transaktionen sind fiktiv.
+            DKB Remix · Alle Konten, Salden, Karten und Transaktionen sind fiktiv.
           </footer>
         </main>
       </div>

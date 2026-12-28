@@ -14,7 +14,7 @@ import type {
   UserProfile,
 } from "@shared/types";
 
-const TOKEN_STORAGE_KEY = "dkb_demo_token";
+const TOKEN_STORAGE_KEY = "dkb_session_token";
 
 export function getStoredToken(): string | null {
   try {
@@ -82,7 +82,7 @@ export interface LoginSuccessResponse {
 }
 
 export const api = {
-  health: () => apiFetch<{ status: string; demoMode: boolean }>("/api/health"),
+  health: () => apiFetch<{ status: string }>("/api/health"),
 
   login: (loginName: string, pin: string) =>
     apiFetch<LoginChallengeResponse | LoginSuccessResponse>("/api/auth/login", {
@@ -226,8 +226,8 @@ export const api = {
 
   analytics: () => apiFetch<AnalyticsResponse>("/api/analytics"),
 
-  resetDemo: async () => {
-    const res = await apiFetch<{ ok: boolean; token: string; message: string }>("/api/demo/reset", {
+  resetData: async () => {
+    const res = await apiFetch<{ ok: boolean; token: string; message: string }>("/api/reset", {
       method: "POST",
     });
     if (res.token) setStoredToken(res.token);

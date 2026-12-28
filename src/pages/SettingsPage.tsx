@@ -10,7 +10,7 @@ export function SettingsPage() {
     privacyMode,
     toggleDarkMode,
     togglePrivacyMode,
-    resetDemo,
+    resetData,
     refreshSession,
     toast,
   } = useApp();
@@ -41,7 +41,7 @@ export function SettingsPage() {
         <div>
           <h2 className="text-lg font-bold text-ink dark:text-white">Persönliche Daten</h2>
           <p className="text-xs text-muted dark:text-slate-400">
-            Demo-Kundendaten · Aktivstatus seit {user?.customerSince}
+            Kundendaten · Aktivstatus seit {user?.customerSince}
           </p>
         </div>
 
@@ -135,19 +135,19 @@ export function SettingsPage() {
         <div className="dkb-card space-y-3 p-6">
           <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
             <ShieldCheck className="h-5 w-5" />
-            <h2 className="text-base font-bold text-ink dark:text-white">Demo-Datenbank</h2>
+            <h2 className="text-base font-bold text-ink dark:text-white">Lokale Datenbank</h2>
           </div>
           <p className="text-xs leading-5 text-muted dark:text-slate-400">
-            Alle Änderungen (Überweisungen, Kartenlimits, Depot-Orders, Postfach) werden lokal im
-            Demo-Backend gespeichert. Setze den Zustand jederzeit auf die Ausgangsdaten zurück.
+            Alle Änderungen (Überweisungen, Kartenlimits, Depot-Orders, Postfach) werden lokal
+            gespeichert. Setze den Zustand jederzeit auf die Ausgangsdaten zurück.
           </p>
           <button
             type="button"
-            onClick={() => void resetDemo()}
+            onClick={() => void resetData()}
             className="dkb-btn-secondary w-full"
           >
             <RotateCcw className="h-4 w-4" />
-            Demo-Daten zurücksetzen
+            Daten zurücksetzen
           </button>
         </div>
       </div>

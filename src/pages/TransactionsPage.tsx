@@ -61,7 +61,7 @@ export function TransactionsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "dkb-demo-umsaetze.csv";
+    a.download = "dkb-umsaetze.csv";
     a.click();
     URL.revokeObjectURL(url);
     toast("CSV-Export heruntergeladen.", "info");

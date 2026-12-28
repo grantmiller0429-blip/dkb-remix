@@ -54,10 +54,10 @@ export function MailboxPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = m.attachmentName || "dkb-demo-dokument.txt";
+    a.download = m.attachmentName || "dkb-dokument.txt";
     a.click();
     URL.revokeObjectURL(url);
-    toast("Demo-Dokument heruntergeladen.", "info");
+    toast("Dokument heruntergeladen.", "info");
   }
 
   return (

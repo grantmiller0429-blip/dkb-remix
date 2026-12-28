@@ -80,7 +80,7 @@ export function TwoFactorModal({
         <div className="mt-4 flex items-center justify-between text-xs text-muted dark:text-slate-400">
           <span className="inline-flex items-center gap-1.5">
             <ShieldCheck className="h-4 w-4 text-emerald-500" />
-            Demo-Modus: keine echte Push-Nachricht
+            Keine echte Push-Nachricht
           </span>
           <span className="tabular-nums font-medium">
             Gültig: {mins}:{secs}
@@ -94,7 +94,7 @@ export function TwoFactorModal({
             onClick={onApprove}
             className="dkb-btn-primary w-full sm:flex-1"
           >
-            {loading ? "Wird bestätigt …" : "In der Demo-App freigeben"}
+            {loading ? "Wird bestätigt …" : "Freigeben"}
           </button>
           <button
             type="button"

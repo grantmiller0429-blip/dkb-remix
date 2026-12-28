@@ -77,7 +77,7 @@ export interface Card {
   maskedNumber: string;
   last4: string;
   expiry: string;
-  demoCvv: string;
+  cvv: string;
   status: "active" | "frozen";
   onlinePayments: boolean;
   foreignPayments: boolean;
@@ -188,7 +188,6 @@ export interface AnalyticsResponse {
 export interface AuthMeResponse {
   user: UserProfile;
   unreadMessages: number;
-  demoMode: true;
 }
 
 export interface AccountsSummaryResponse {
