@@ -71,9 +71,6 @@ export function LoginPage() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
           <Wordmark showTagline />
           <div className="flex items-center gap-3">
-            <span className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30 sm:inline-flex">
-              Kein echtes Konto
-            </span>
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted dark:text-slate-400">
               <Lock className="h-3.5 w-3.5 text-emerald-500" />
               Sicherer Login-Bereich
@@ -218,8 +215,7 @@ export function LoginPage() {
             <p className="mt-4 text-sm leading-6 text-sky-100/90">
               Dieses Web-Banking-Erlebnis umfasst
               Finanzstatus, Echtzeit-Überweisung, Daueraufträgen, Kartensteuerung,
-              Depot-Orders, Postfach und 2FA-Freigabe nach – komplett lokal und ohne
-              Verbindung zu echten Bankkonten.
+              Depot-Orders, Postfach und 2FA-Freigabe nach – komplett lokal.
             </p>
 
             <div className="mt-8 grid gap-4 sm:grid-cols-2">
@@ -245,16 +241,15 @@ export function LoginPage() {
               Transparenz-Hinweis
             </h3>
             <p className="mt-1.5 text-xs leading-5 text-muted dark:text-slate-400">
-              Bitte gib niemals echte Bankdaten, Passwörter oder PINs ein. Dieses Projekt steht
-              in keiner Verbindung zur
-              Deutschen Kreditbank AG.
+              Bitte verwende keine persönlichen Passwörter oder PINs. Dieses Projekt steht
+              in keiner Verbindung zur Deutschen Kreditbank AG.
             </p>
           </div>
         </section>
       </main>
 
       <footer className="border-t border-line bg-white px-4 py-5 text-center text-xs text-muted dark:border-slate-800 dark:bg-[#0a192e] dark:text-slate-400">
-        DKB Remix · Keine echte Banking-Sitzung · Daten jederzeit über „Reset“ zurücksetzbar
+        DKB Remix · Daten jederzeit über „Reset“ zurücksetzbar
       </footer>
 
       <TwoFactorModal

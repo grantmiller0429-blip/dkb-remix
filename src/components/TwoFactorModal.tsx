@@ -80,7 +80,7 @@ export function TwoFactorModal({
         <div className="mt-4 flex items-center justify-between text-xs text-muted dark:text-slate-400">
           <span className="inline-flex items-center gap-1.5">
             <ShieldCheck className="h-4 w-4 text-emerald-500" />
-            Keine echte Push-Nachricht
+            Sicherheitsfreigabe
           </span>
           <span className="tabular-nums font-medium">
             Gültig: {mins}:{secs}

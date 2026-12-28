@@ -2,7 +2,6 @@
 
 Modern online banking interface modeled after the **DKB (Deutsche Kreditbank AG)** digital banking experience (`#148DEA` brand blue, dark-mode support, card-based UI) paired with a full local TypeScript backend API.
 
-> **Disclaimer:** Not a real bank and not connected to any real account. All balances, cards, securities, IBANs, and transactions are fictional.
 
 ## Zugangsdaten
 - **Anmeldename:** `kunde.dkb`

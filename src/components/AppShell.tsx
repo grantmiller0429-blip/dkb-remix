@@ -168,10 +168,6 @@ export function AppShell({
               <Wordmark />
             </div>
 
-            <div className="hidden items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 lg:inline-flex">
-              Keine echte Bankverbindung
-            </div>
-
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -234,7 +230,7 @@ export function AppShell({
           <div className="animate-fade-in">{children}</div>
 
           <footer className="mt-12 border-t border-line pt-5 text-center text-xs text-muted dark:border-slate-800 dark:text-slate-500">
-            DKB Remix · Alle Konten, Salden, Karten und Transaktionen sind fiktiv.
+            DKB Remix · Lokale Datenverwaltung
           </footer>
         </main>
       </div>
