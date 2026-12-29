@@ -68,10 +68,10 @@ export function LoginPage() {
     <div className="flex min-h-screen flex-col bg-canvas dark:bg-[#071221]">
       {/* Header */}
       <header className="border-b border-line bg-white/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0a192e]/90">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6 sm:py-4">
           <Wordmark showTagline />
           <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted dark:text-slate-400">
+            <span className="hidden items-center gap-1.5 text-xs font-medium text-muted dark:text-slate-400 sm:inline-flex">
               <Lock className="h-3.5 w-3.5 text-emerald-500" />
               Sicherer Login-Bereich
             </span>
@@ -88,11 +88,11 @@ export function LoginPage() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:py-16">
+      <main className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-start gap-6 px-4 py-6 sm:px-6 sm:py-10 lg:grid-cols-12 lg:items-center lg:gap-10 lg:py-16">
         {/* Login Card */}
-        <section className="lg:col-span-6">
-          <div className="dkb-card mx-auto max-w-md p-7 sm:p-9">
-            <div className="mb-6">
+        <section className="w-full lg:col-span-6">
+          <div className="dkb-card mx-auto max-w-md p-5 sm:p-9">
+            <div className="mb-5 sm:mb-6">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-dkb-soft px-3 py-1 text-xs font-semibold text-dkb dark:bg-sky-500/15 dark:text-sky-300">
                 <Sparkles className="h-3.5 w-3.5" />
                 Web-Banking 2026
@@ -204,7 +204,7 @@ export function LoginPage() {
         </section>
 
         {/* Feature / Security Column */}
-        <section className="space-y-6 lg:col-span-6">
+        <section className="hidden space-y-6 lg:col-span-6 lg:block">
           <div className="rounded-3xl bg-gradient-to-br from-dkb-navy via-[#0e2a4f] to-[#0d5fa3] p-8 text-white shadow-xl sm:p-10">
             <p className="text-xs font-bold uppercase tracking-widest text-sky-300">
               DKB Web-Banking
@@ -236,15 +236,6 @@ export function LoginPage() {
             </div>
           </div>
 
-          <div className="dkb-card p-5">
-            <h3 className="text-sm font-semibold text-ink dark:text-white">
-              Transparenz-Hinweis
-            </h3>
-            <p className="mt-1.5 text-xs leading-5 text-muted dark:text-slate-400">
-              Bitte verwende keine persönlichen Passwörter oder PINs. Dieses Projekt steht
-              in keiner Verbindung zur Deutschen Kreditbank AG.
-            </p>
-          </div>
         </section>
       </main>
 
