@@ -10,7 +10,7 @@ import type {
   StandingOrder,
   Transaction,
   UserProfile,
-} from "../shared/types";
+} from "../shared/types.ts";
 
 export interface StoredUser extends UserProfile {
   passwordSalt: string;

@@ -9,7 +9,7 @@ import type {
   Transaction,
   TransactionCategory,
   TransferPayload,
-} from "../shared/types";
+} from "../shared/types.ts";
 import {
   clearSessionCookie,
   createSession,
@@ -17,8 +17,8 @@ import {
   formatIban,
   getAuthenticatedUser,
   isValidIban,
-} from "./auth";
-import { ACCOUNT_LOGIN_NAME, ACCOUNT_PIN, getDb, resetDb, sanitizeUser, saveDb, verifyPassword } from "./db";
+} from "./auth.ts";
+import { ACCOUNT_LOGIN_NAME, ACCOUNT_PIN, getDb, resetDb, sanitizeUser, saveDb, verifyPassword } from "./db.ts";
 
 const TRANSFER_2FA_THRESHOLD = 1000;
 const CHALLENGE_TTL_MS = 1000 * 60 * 5;
