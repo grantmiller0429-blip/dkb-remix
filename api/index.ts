@@ -12,7 +12,27 @@ const BANKING_USER = {
   preferences: { darkMode: false, privacyMode: false, pushTransactions: true, pushSecurity: true, pushOffers: false, language: "de" },
 };
 
+const SECOND_BANKING_USER = {
+  id: "usr-bank-2",
+  loginName: "kunde2.dkb",
+  fullName: "Mara Beispiel",
+  email: "mara.beispiel@example.de",
+  phone: "+49 170 •••• 321",
+  customerSince: "2022-06-15",
+  tier: "Standard",
+  preferences: { darkMode: false, privacyMode: false, pushTransactions: true, pushSecurity: true, pushOffers: false, language: "de" },
+};
+
 const ACCOUNT_PIN = "123456";
+const SECOND_ACCOUNT_PIN = "f1gL2OBNUjvaM7";
+
+function userForRequest(req: IncomingMessage) {
+  const authorization = req.headers.authorization;
+  const bearer = authorization?.toLowerCase().startsWith("bearer ") ? authorization.slice(7).trim() : "";
+  const cookie = req.headers.cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith("dkb_session="));
+  const token = bearer || cookie?.slice("dkb_session=".length) || "";
+  return token.endsWith(`.${SECOND_BANKING_USER.id}`) ? SECOND_BANKING_USER : BANKING_USER;
+}
 
 const ACCOUNTS = [
   {
@@ -58,6 +78,20 @@ const ACCOUNTS = [
     currency: "EUR",
     status: "active",
     color: "teal",
+  },
+  {
+    id: "acc-sample-giro",
+    userId: "usr-bank-2",
+    name: "Girokonto",
+    productName: "DKB Girokonto",
+    type: "checking",
+    iban: "DE05 1203 0000 0000 6543 2109",
+    bic: "BYLADEM1001",
+    balance: 3480.5,
+    availableBalance: 3480.5,
+    currency: "EUR",
+    status: "active",
+    color: "sky",
   },
 ];
 
@@ -151,6 +185,27 @@ const CARDS = [
     monthlySpent: 842.15,
     pinLastChanged: "2025-03-10",
   },
+  {
+    id: "card-sample-debit",
+    accountId: "acc-sample-giro",
+    holderName: "MARA BEISPIEL",
+    type: "Visa Debit",
+    label: "DKB Visa Debitkarte",
+    maskedNumber: "4912 •••• •••• 2109",
+    last4: "2109",
+    expiry: "06/29",
+    cvv: "***",
+    status: "active",
+    onlinePayments: true,
+    foreignPayments: true,
+    contactless: true,
+    applePay: false,
+    googlePay: false,
+    dailyLimit: 1500,
+    monthlyLimit: 4000,
+    monthlySpent: 0,
+    pinLastChanged: "2026-06-15",
+  },
 ];
 
 const MESSAGES = [
@@ -209,22 +264,28 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       const body = await readBody(req);
       const loginName = String(body.loginName || "").trim().toLowerCase();
       const pin = String(body.pin || "");
-      if (loginName === "kunde.dkb" && pin === ACCOUNT_PIN) {
-        const token = crypto.randomBytes(16).toString("hex");
+      const user = loginName === "kunde.dkb" && pin === ACCOUNT_PIN
+        ? BANKING_USER
+        : loginName === "kunde2.dkb" && pin === SECOND_ACCOUNT_PIN
+          ? SECOND_BANKING_USER
+          : null;
+      if (user) {
+        const token = `${crypto.randomBytes(16).toString("hex")}.${user.id}`;
         sendJson(
           res,
           200,
-          { status: "authenticated", token, user: BANKING_USER },
+          { status: "authenticated", token, user },
           { "Set-Cookie": `dkb_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800` }
         );
         return;
       }
-      sendJson(res, 401, { error: "Anmeldedaten ungültig. Zugang: kunde.dkb / 123456" });
+      sendJson(res, 401, { error: "Anmeldedaten ungültig." });
       return;
     }
 
     if (method === "GET" && path === "/api/auth/me") {
-      sendJson(res, 200, { user: BANKING_USER, unreadMessages: 1 });
+      const user = userForRequest(req);
+      sendJson(res, 200, { user, unreadMessages: user.id === SECOND_BANKING_USER.id ? 0 : 1 });
       return;
     }
 
@@ -235,20 +296,27 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     // Accounts
     if (method === "GET" && path === "/api/accounts") {
+      const user = userForRequest(req);
+      const accounts = ACCOUNTS.filter((account) => account.userId === user.id);
+      const totalLiquidity = accounts
+        .filter((account) => account.type !== "credit")
+        .reduce((total, account) => total + account.balance, 0);
+      const depotValue = user.id === BANKING_USER.id ? 13628.13 : 0;
       sendJson(res, 200, {
-        accounts: ACCOUNTS,
-        totalLiquidity: 33713.12,
-        totalAssets: 47341.25,
-        depotValue: 13628.13,
-        depotGain: 842.3,
-        depotGainPct: 6.6,
+        accounts,
+        totalLiquidity,
+        totalAssets: totalLiquidity + depotValue,
+        depotValue,
+        depotGain: user.id === BANKING_USER.id ? 842.3 : 0,
+        depotGainPct: user.id === BANKING_USER.id ? 6.6 : 0,
       });
       return;
     }
 
     // Transactions
     if (method === "GET" && path === "/api/transactions") {
-      let list = [...TRANSACTIONS];
+      const user = userForRequest(req);
+      let list = user.id === BANKING_USER.id ? [...TRANSACTIONS] : [];
       const accountId = url.searchParams.get("accountId");
       const category = url.searchParams.get("category");
       const direction = url.searchParams.get("direction");
@@ -272,14 +340,18 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     // Cards
     if (method === "GET" && path === "/api/cards") {
-      sendJson(res, 200, { cards: CARDS });
+      const user = userForRequest(req);
+      const accountIds = new Set(ACCOUNTS.filter((account) => account.userId === user.id).map((account) => account.id));
+      sendJson(res, 200, { cards: CARDS.filter((card) => accountIds.has(card.accountId)) });
       return;
     }
 
     const cardPath = path.match(/^\/api\/cards\/([^/]+)$/);
     if (method === "PATCH" && cardPath) {
       const cardId = decodeURIComponent(cardPath[1]);
-      const card = CARDS.find((item) => item.id === cardId);
+      const user = userForRequest(req);
+      const accountIds = new Set(ACCOUNTS.filter((account) => account.userId === user.id).map((account) => account.id));
+      const card = CARDS.find((item) => item.id === cardId && accountIds.has(item.accountId));
       if (!card) {
         sendJson(res, 404, { error: "Karte nicht gefunden." });
         return;
@@ -325,12 +397,20 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     // Messages
     if (method === "GET" && path === "/api/messages") {
-      sendJson(res, 200, { messages: MESSAGES, unreadCount: 1 });
+      const user = userForRequest(req);
+      sendJson(res, 200, {
+        messages: user.id === BANKING_USER.id ? MESSAGES : [],
+        unreadCount: user.id === BANKING_USER.id ? 1 : 0,
+      });
       return;
     }
 
     // Recipients
     if (method === "GET" && path === "/api/recipients") {
+      if (userForRequest(req).id === SECOND_BANKING_USER.id) {
+        sendJson(res, 200, { recipients: [] });
+        return;
+      }
       sendJson(res, 200, {
         recipients: [
           { id: "rec-1", name: "Max Mustermann", iban: "DE12 3456 7890 1234 5678 90", bic: "COBADEFFXXX" },
@@ -342,6 +422,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     // Standing orders
     if (method === "GET" && path === "/api/standing-orders") {
+      if (userForRequest(req).id === SECOND_BANKING_USER.id) {
+        sendJson(res, 200, { standingOrders: [] });
+        return;
+      }
       sendJson(res, 200, {
         standingOrders: [
           {
@@ -363,6 +447,18 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     // Depot
     if (method === "GET" && path === "/api/depot") {
+      if (userForRequest(req).id === SECOND_BANKING_USER.id) {
+        sendJson(res, 200, {
+          holdings: [],
+          orders: [],
+          totalValue: 0,
+          totalCost: 0,
+          totalGain: 0,
+          totalGainPct: 0,
+          performance: [],
+        });
+        return;
+      }
       sendJson(res, 200, {
         holdings: [
           {
@@ -394,6 +490,17 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     // Analytics
     if (method === "GET" && path === "/api/analytics") {
+      if (userForRequest(req).id === SECOND_BANKING_USER.id) {
+        sendJson(res, 200, {
+          totalIncome: 0,
+          totalExpenses: 0,
+          netSavings: 0,
+          savingsRate: 0,
+          monthly: [],
+          categories: [],
+        });
+        return;
+      }
       sendJson(res, 200, {
         totalIncome: 4147.4,
         totalExpenses: 1375.31,
@@ -415,7 +522,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     // Profile update (no-op success)
     if (method === "PATCH" && path === "/api/profile") {
-      sendJson(res, 200, { user: BANKING_USER });
+      sendJson(res, 200, { user: userForRequest(req) });
       return;
     }
 

@@ -18,7 +18,7 @@ import {
   getAuthenticatedUser,
   isValidIban,
 } from "./auth.ts";
-import { ACCOUNT_LOGIN_NAME, ACCOUNT_PIN, getDb, resetDb, sanitizeUser, saveDb, verifyPassword } from "./db.ts";
+import { getDb, resetDb, sanitizeUser, saveDb, verifyPassword } from "./db.ts";
 
 const TRANSFER_2FA_THRESHOLD = 1000;
 const CHALLENGE_TTL_MS = 1000 * 60 * 5;
@@ -101,7 +101,7 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
       const valid = user ? verifyPassword(pin, user.passwordSalt, user.passwordHash) : false;
 
       if (!user || !valid) {
-        sendJson(res, 401, { error: `Anmeldedaten ungültig. Zugang: ${ACCOUNT_LOGIN_NAME} / ${ACCOUNT_PIN}` });
+        sendJson(res, 401, { error: "Anmeldedaten ungültig." });
         return;
       }
 
@@ -279,6 +279,52 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
     if (method === "GET" && pathname === "/api/transactions") {
       const items = db.transactions.filter((t) => userAccountIds.has(t.accountId));
       sendJson(res, 200, { transactions: items, total: items.length });
+      return;
+    }
+
+    if (method === "GET" && pathname === "/api/analytics") {
+      const transactions = db.transactions.filter((transaction) => userAccountIds.has(transaction.accountId));
+      const income = transactions.filter((transaction) => transaction.amount > 0);
+      const expenses = transactions.filter((transaction) => transaction.amount < 0);
+      const totalIncome = round2(income.reduce((sum, transaction) => sum + transaction.amount, 0));
+      const totalExpenses = round2(expenses.reduce((sum, transaction) => sum + Math.abs(transaction.amount), 0));
+      const monthlyTotals = new Map<string, { income: number; expenses: number }>();
+      for (const transaction of transactions) {
+        const month = transaction.bookingDate.slice(0, 7);
+        const total = monthlyTotals.get(month) ?? { income: 0, expenses: 0 };
+        if (transaction.amount > 0) total.income += transaction.amount;
+        else total.expenses += Math.abs(transaction.amount);
+        monthlyTotals.set(month, total);
+      }
+      const categoryTotals = new Map<TransactionCategory, { amount: number; count: number }>();
+      for (const transaction of expenses) {
+        const total = categoryTotals.get(transaction.category) ?? { amount: 0, count: 0 };
+        total.amount += Math.abs(transaction.amount);
+        total.count += 1;
+        categoryTotals.set(transaction.category, total);
+      }
+      const categories: CategoryBreakdown[] = [...categoryTotals.entries()].map(([category, total]) => ({
+        category,
+        amount: round2(total.amount),
+        percentage: totalExpenses ? round2((total.amount / totalExpenses) * 100) : 0,
+        count: total.count,
+      }));
+      const netSavings = round2(totalIncome - totalExpenses);
+      const result: AnalyticsResponse = {
+        totalIncome,
+        totalExpenses,
+        netSavings,
+        savingsRate: totalIncome ? round2((netSavings / totalIncome) * 100) : 0,
+        monthly: [...monthlyTotals.entries()]
+          .sort(([left], [right]) => left.localeCompare(right))
+          .map(([month, total]) => ({
+            month,
+            income: round2(total.income),
+            expenses: round2(total.expenses),
+          })),
+        categories,
+      };
+      sendJson(res, 200, result);
       return;
     }
 

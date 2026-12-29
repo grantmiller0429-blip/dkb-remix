@@ -42,6 +42,8 @@ export interface BankingDatabase {
 
 export const ACCOUNT_LOGIN_NAME = "kunde.dkb";
 export const ACCOUNT_PIN = "123456";
+export const SECOND_ACCOUNT_LOGIN_NAME = "kunde2.dkb";
+export const SECOND_ACCOUNT_PIN = "f1gL2OBNUjvaM7";
 
 export function hashPassword(password: string, salt?: string): { salt: string; hash: string } {
   const actualSalt = salt ?? crypto.randomBytes(16).toString("hex");
@@ -58,7 +60,9 @@ export function verifyPassword(password: string, salt: string, expectedHash: str
 
 export function createSeedDatabase(): BankingDatabase {
   const { salt, hash } = hashPassword(ACCOUNT_PIN);
+  const { salt: secondSalt, hash: secondHash } = hashPassword(SECOND_ACCOUNT_PIN);
   const userId = "usr-bank-1";
+  const secondUserId = "usr-bank-2";
 
   const user: StoredUser = {
     id: userId,
@@ -70,6 +74,26 @@ export function createSeedDatabase(): BankingDatabase {
     tier: "Aktivstatus",
     passwordSalt: salt,
     passwordHash: hash,
+    preferences: {
+      darkMode: false,
+      privacyMode: false,
+      pushTransactions: true,
+      pushSecurity: true,
+      pushOffers: false,
+      language: "de",
+    },
+  };
+
+  const secondUser: StoredUser = {
+    id: secondUserId,
+    loginName: SECOND_ACCOUNT_LOGIN_NAME,
+    fullName: "Mara Beispiel",
+    email: "mara.beispiel@example.de",
+    phone: "+49 170 •••• 321",
+    customerSince: "2022-06-15",
+    tier: "Standard",
+    passwordSalt: secondSalt,
+    passwordHash: secondHash,
     preferences: {
       darkMode: false,
       privacyMode: false,
@@ -154,6 +178,20 @@ export function createSeedDatabase(): BankingDatabase {
       status: "active",
       color: "teal",
     },
+    {
+      id: "acc-sample-giro",
+      userId: secondUserId,
+      name: "Girokonto",
+      productName: "DKB Girokonto",
+      type: "checking",
+      iban: "DE05 1203 0000 0000 6543 2109",
+      bic: "BYLADEM1001",
+      balance: 3480.5,
+      availableBalance: 3480.5,
+      currency: "EUR",
+      status: "active",
+      color: "sky",
+    },
   ];
 
   const transactions: Transaction[] = [
@@ -167,6 +205,7 @@ export function createSeedDatabase(): BankingDatabase {
   const cards: Card[] = [
     { id: "card-debit", accountId: "acc-giro", holderName: "LENA BERGMANN", type: "Visa Debit", label: "DKB Visa Debitkarte", maskedNumber: "4912 •••• •••• 7482", last4: "7482", expiry: "08/29", cvv: "418", status: "active", onlinePayments: true, foreignPayments: true, contactless: true, applePay: true, googlePay: false, dailyLimit: 2500, monthlyLimit: 7500, monthlySpent: 938.57, pinLastChanged: "2025-11-04" },
     { id: "card-credit", accountId: "acc-credit", holderName: "LENA BERGMANN", type: "Visa Credit", label: "DKB Visa Kreditkarte", maskedNumber: "4539 •••• •••• 3019", last4: "3019", expiry: "11/28", cvv: "927", status: "active", onlinePayments: true, foreignPayments: true, contactless: true, applePay: true, googlePay: true, dailyLimit: 3000, monthlyLimit: 5000, monthlySpent: 486.45, pinLastChanged: "2024-06-18" },
+    { id: "card-sample-debit", accountId: "acc-sample-giro", holderName: "MARA BEISPIEL", type: "Visa Debit", label: "DKB Visa Debitkarte", maskedNumber: "4912 •••• •••• 2109", last4: "2109", expiry: "06/29", cvv: "***", status: "active", onlinePayments: true, foreignPayments: true, contactless: true, applePay: false, googlePay: false, dailyLimit: 1500, monthlyLimit: 4000, monthlySpent: 0, pinLastChanged: "2026-06-15" },
   ];
 
   const standingOrders: StandingOrder[] = [
@@ -190,7 +229,7 @@ export function createSeedDatabase(): BankingDatabase {
   return {
     version: 1,
     seededAt: new Date().toISOString(),
-    users: [user],
+    users: [user, secondUser],
     sessions: [],
     challenges: [],
     accounts,

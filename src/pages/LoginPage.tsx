@@ -199,6 +199,37 @@ export function LoginPage() {
                   <span className="font-mono font-semibold text-ink dark:text-white">123456</span>
                 </div>
               </div>
+              <div className="mt-3 rounded-2xl border border-line bg-canvas p-4 dark:border-slate-700/70 dark:bg-slate-900/50">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted dark:text-slate-400">
+                      Zweiter Beispielzugang
+                    </p>
+                    <p className="mt-1 text-xs font-medium text-ink dark:text-white">Mara Beispiel</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginName("kunde2.dkb");
+                      setPin("f1gL2OBNUjvaM7");
+                      setError("");
+                    }}
+                    className="text-xs font-semibold text-dkb hover:underline cursor-pointer"
+                  >
+                    Ausfüllen
+                  </button>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-lg bg-white px-3 py-2 dark:bg-slate-800/80">
+                    <span className="block text-muted dark:text-slate-400">Anmeldename</span>
+                    <span className="font-mono font-semibold text-ink dark:text-white">kunde2.dkb</span>
+                  </div>
+                  <div className="rounded-lg bg-white px-3 py-2 dark:bg-slate-800/80">
+                    <span className="block text-muted dark:text-slate-400">Passwort</span>
+                    <span className="font-mono font-semibold text-ink dark:text-white">f1gL2OBNUjvaM7</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>

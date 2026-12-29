@@ -6,6 +6,7 @@ Modern online banking interface modeled after the **DKB (Deutsche Kreditbank AG)
 ## Zugangsdaten
 - **Anmeldename:** `kunde.dkb`
 - **Passwort / PIN:** `123456`
+- **Beispielkonto Mara:** `kunde2.dkb` / `f1gL2OBNUjvaM7`
 - Simulated **DKB-App Freigabe (2FA)** confirmation is shown for login and transfers ≥ 1.000 €.
 
 ## Features
