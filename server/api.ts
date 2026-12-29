@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
   AnalyticsResponse,
+  Card,
   CategoryBreakdown,
   DepotResponse,
   StandingOrder,
@@ -196,17 +197,86 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
       return;
     }
 
+    const db = getDb();
+    const userAccountIds = new Set(db.accounts.filter((account) => account.userId === user.id).map((account) => account.id));
+
     if (method === "GET" && pathname === "/api/accounts") {
-      const db = getDb();
       const accounts = db.accounts.filter((a) => a.userId === user.id);
       const totalLiquidity = round2(accounts.reduce((sum, a) => sum + a.balance, 0));
       sendJson(res, 200, { accounts, totalLiquidity, totalAssets: totalLiquidity, depotValue: 0, depotGain: 0, depotGainPct: 0 });
       return;
     }
 
+    if (method === "GET" && pathname === "/api/cards") {
+      const cards = db.cards.filter((card) => userAccountIds.has(card.accountId));
+      sendJson(res, 200, { cards });
+      return;
+    }
+
+    const cardPath = pathname.match(/^\/api\/cards\/([^/]+)$/);
+    if (method === "PATCH" && cardPath) {
+      const cardId = decodeURIComponent(cardPath[1]);
+      const card = db.cards.find((item) => item.id === cardId && userAccountIds.has(item.accountId));
+      if (!card) {
+        sendJson(res, 404, { error: "Karte nicht gefunden." });
+        return;
+      }
+
+      const body = await readJsonBody<{
+        status?: Card["status"];
+        onlinePayments?: boolean;
+        foreignPayments?: boolean;
+        contactless?: boolean;
+        applePay?: boolean;
+        googlePay?: boolean;
+        dailyLimit?: number;
+        monthlyLimit?: number;
+        resetPin?: boolean;
+      }>(req);
+      const updates: Partial<Card> = {};
+
+      if (body.status !== undefined) {
+        if (body.status !== "active" && body.status !== "frozen") {
+          sendJson(res, 400, { error: "Ungültiger Kartenstatus." });
+          return;
+        }
+        updates.status = body.status;
+      }
+
+      for (const field of ["onlinePayments", "foreignPayments", "contactless", "applePay", "googlePay"] as const) {
+        if (body[field] !== undefined) {
+          if (typeof body[field] !== "boolean") {
+            sendJson(res, 400, { error: "Ungültige Karteneinstellung." });
+            return;
+          }
+          updates[field] = body[field];
+        }
+      }
+
+      for (const [field, max] of [["dailyLimit", 10000], ["monthlyLimit", 50000]] as const) {
+        const value = body[field];
+        if (value !== undefined) {
+          if (typeof value !== "number" || !Number.isFinite(value) || value < 250 || value > max) {
+            sendJson(res, 400, { error: "Ungültiges Kartenlimit." });
+            return;
+          }
+          updates[field] = value;
+        }
+      }
+
+      if (body.resetPin !== undefined && typeof body.resetPin !== "boolean") {
+        sendJson(res, 400, { error: "Ungültige PIN-Aktualisierung." });
+        return;
+      }
+      if (body.resetPin) updates.pinLastChanged = todayIso();
+
+      Object.assign(card, updates);
+      saveDb(db);
+      sendJson(res, 200, { card });
+      return;
+    }
+
     if (method === "GET" && pathname === "/api/transactions") {
-      const db = getDb();
-      const userAccountIds = new Set(db.accounts.filter((a) => a.userId === user.id).map((a) => a.id));
       const items = db.transactions.filter((t) => userAccountIds.has(t.accountId));
       sendJson(res, 200, { transactions: items, total: items.length });
       return;

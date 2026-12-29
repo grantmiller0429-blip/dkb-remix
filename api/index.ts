@@ -262,6 +262,53 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return;
     }
 
+    const cardPath = path.match(/^\/api\/cards\/([^/]+)$/);
+    if (method === "PATCH" && cardPath) {
+      const cardId = decodeURIComponent(cardPath[1]);
+      const card = CARDS.find((item) => item.id === cardId);
+      if (!card) {
+        sendJson(res, 404, { error: "Karte nicht gefunden." });
+        return;
+      }
+
+      const body = await readBody(req);
+      const updates: Record<string, unknown> = {};
+      if (body.status !== undefined) {
+        if (body.status !== "active" && body.status !== "frozen") {
+          sendJson(res, 400, { error: "Ungültiger Kartenstatus." });
+          return;
+        }
+        updates.status = body.status;
+      }
+      for (const field of ["onlinePayments", "foreignPayments", "contactless", "applePay", "googlePay"]) {
+        if (body[field] !== undefined) {
+          if (typeof body[field] !== "boolean") {
+            sendJson(res, 400, { error: "Ungültige Karteneinstellung." });
+            return;
+          }
+          updates[field] = body[field];
+        }
+      }
+      for (const [field, max] of [["dailyLimit", 10000], ["monthlyLimit", 50000]] as const) {
+        if (body[field] !== undefined) {
+          if (typeof body[field] !== "number" || !Number.isFinite(body[field]) || body[field] < 250 || body[field] > max) {
+            sendJson(res, 400, { error: "Ungültiges Kartenlimit." });
+            return;
+          }
+          updates[field] = body[field];
+        }
+      }
+      if (body.resetPin !== undefined && typeof body.resetPin !== "boolean") {
+        sendJson(res, 400, { error: "Ungültige PIN-Aktualisierung." });
+        return;
+      }
+      if (body.resetPin) updates.pinLastChanged = new Date().toISOString().slice(0, 10);
+
+      Object.assign(card, updates);
+      sendJson(res, 200, { card });
+      return;
+    }
+
     // Messages
     if (method === "GET" && path === "/api/messages") {
       sendJson(res, 200, { messages: MESSAGES, unreadCount: 1 });

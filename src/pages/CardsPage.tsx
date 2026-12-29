@@ -21,16 +21,35 @@ export function CardsPage() {
   const [selectedId, setSelectedId] = useState<string>("");
   const [showCvv, setShowCvv] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [loadingCards, setLoadingCards] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
+    let active = true;
+    setLoadingCards(true);
+    setLoadError("");
     api
       .cards()
       .then((res) => {
+        if (!active) return;
         setCards(res.cards);
-        setSelectedId((prev) => prev || res.cards[0]?.id || "");
+        setSelectedId((prev) =>
+          res.cards.some((item) => item.id === prev) ? prev : res.cards[0]?.id || ""
+        );
       })
-      .catch(() => {});
-  }, [dataVersion]);
+      .catch((err: unknown) => {
+        if (active) {
+          setLoadError(err instanceof Error ? err.message : "Karten konnten nicht geladen werden.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingCards(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [dataVersion, reloadCount]);
 
   const card = cards.find((c) => c.id === selectedId) ?? cards[0];
 
@@ -49,8 +68,27 @@ export function CardsPage() {
     }
   }
 
+  if (!card && (loadingCards || loadError)) {
+    return (
+      <div className="dkb-card space-y-3 p-6 text-center">
+        <p className="text-sm text-muted dark:text-slate-400" role={loadError ? "alert" : undefined}>
+          {loadError || "Karten werden geladen …"}
+        </p>
+        {loadError ? (
+          <button
+            type="button"
+            onClick={() => setReloadCount((count) => count + 1)}
+            className="dkb-btn-secondary"
+          >
+            Erneut versuchen
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
   if (!card) {
-    return <div className="dkb-card p-8 text-center text-sm text-muted">Karten werden geladen …</div>;
+    return <div className="dkb-card p-6 text-center text-sm text-muted">Keine Karten verfügbar.</div>;
   }
 
   const frozen = card.status === "frozen";
