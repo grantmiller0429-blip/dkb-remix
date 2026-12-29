@@ -226,11 +226,4 @@ export const api = {
 
   analytics: () => apiFetch<AnalyticsResponse>("/api/analytics"),
 
-  resetData: async () => {
-    const res = await apiFetch<{ ok: boolean; token: string; message: string }>("/api/reset", {
-      method: "POST",
-    });
-    if (res.token) setStoredToken(res.token);
-    return res;
-  },
 };

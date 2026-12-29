@@ -81,7 +81,7 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
 
   try {
     if (method === "GET" && pathname === "/api/health") {
-      sendJson(res, 200, { status: "ok", service: "dkb-remix-api", timestamp: new Date().toISOString() });
+      sendJson(res, 200, { status: "ok", service: "dkb-banking-api", timestamp: new Date().toISOString() });
       return;
     }
 

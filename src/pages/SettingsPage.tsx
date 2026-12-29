@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { RotateCcw, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 
@@ -10,7 +10,6 @@ export function SettingsPage() {
     privacyMode,
     toggleDarkMode,
     togglePrivacyMode,
-    resetData,
     refreshSession,
     toast,
   } = useApp();
@@ -139,16 +138,8 @@ export function SettingsPage() {
           </div>
           <p className="text-xs leading-5 text-muted dark:text-slate-400">
             Alle Änderungen (Überweisungen, Kartenlimits, Depot-Orders, Postfach) werden lokal
-            gespeichert. Setze den Zustand jederzeit auf die Ausgangsdaten zurück.
+            gespeichert.
           </p>
-          <button
-            type="button"
-            onClick={() => void resetData()}
-            className="dkb-btn-secondary w-full"
-          >
-            <RotateCcw className="h-4 w-4" />
-            Daten zurücksetzen
-          </button>
         </div>
       </div>
     </div>

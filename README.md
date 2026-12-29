@@ -1,4 +1,4 @@
-# dkb-remix
+# DKB Online-Banking
 
 Modern online banking interface modeled after the **DKB (Deutsche Kreditbank AG)** digital banking experience (`#148DEA` brand blue, dark-mode support, card-based UI) paired with a full local TypeScript backend API.
 
@@ -18,7 +18,7 @@ Modern online banking interface modeled after the **DKB (Deutsche Kreditbank AG)
   - **Depot** with SVG performance chart, ETF/stock/bond holdings, and simulated buy/sell orders settled against the Girokonto
   - **Postfach** with inbox/archive, read/unread state, unread badge, and downloadable statements
   - **Analysen** with monthly cashflow comparison and category spending breakdown
-  - **Einstellungen** for profile updates, dark mode, privacy mode, and one-click data reset
+  - **Einstellungen** for profile updates, dark mode, and privacy mode
 - **Backend (`server/` + `api/`):**
   - Zero-dependency Node TypeScript HTTP API mounted seamlessly in Vite dev/preview middleware, standalone `npm run start`, and Vercel (`api/index.ts`)
   - Scrypt password hashing, signed session tokens (`HttpOnly` cookie + Bearer fallback), IBAN mod-97 validation, persistent JSON store (`server/data/dkb.json`) with read-only serverless fallback

@@ -240,7 +240,7 @@ export function LoginPage() {
       </main>
 
       <footer className="border-t border-line bg-white px-4 py-5 text-center text-xs text-muted dark:border-slate-800 dark:bg-[#0a192e] dark:text-slate-400">
-        DKB Remix · Daten jederzeit über „Reset“ zurücksetzbar
+        DKB Online-Banking
       </footer>
 
       <TwoFactorModal

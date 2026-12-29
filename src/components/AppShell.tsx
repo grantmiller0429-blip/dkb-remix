@@ -10,7 +10,6 @@ import {
   LogOut,
   Mail,
   Moon,
-  RotateCcw,
   Settings,
   Sun,
   TrendingUp,
@@ -69,7 +68,6 @@ export function AppShell({
     toggleDarkMode,
     togglePrivacyMode,
     logout,
-    resetData,
   } = useApp();
 
   const initials = (user?.fullName ?? "DB")
@@ -136,21 +134,12 @@ export function AppShell({
             </div>
           </button>
 
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              onClick={() => void resetData()}
-              title="Daten zurücksetzen"
-              className="dkb-btn-secondary flex-1 !py-2 !text-xs"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset
-            </button>
+          <div>
             <button
               type="button"
               onClick={() => void logout()}
               title="Abmelden"
-              className="dkb-btn-secondary flex-1 !py-2 !text-xs"
+              className="dkb-btn-secondary w-full !py-2 !text-xs"
             >
               <LogOut className="h-3.5 w-3.5" />
               Logout
@@ -230,7 +219,7 @@ export function AppShell({
           <div className="animate-fade-in">{children}</div>
 
           <footer className="mt-12 border-t border-line pt-5 text-center text-xs text-muted dark:border-slate-800 dark:text-slate-500">
-            DKB Remix · Lokale Datenverwaltung
+            DKB Online-Banking · Lokale Datenverwaltung
           </footer>
         </main>
       </div>
