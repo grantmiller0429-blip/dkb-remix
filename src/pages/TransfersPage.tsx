@@ -25,13 +25,14 @@ export function TransfersPage() {
   const [standingOrders, setStandingOrders] = useState<StandingOrder[]>([]);
 
   // Form state
-  const [fromAccountId, setFromAccountId] = useState("acc-giro");
-  const [toAccountId, setToAccountId] = useState("acc-tagesgeld");
+  const [fromAccountId, setFromAccountId] = useState("");
+  const [toAccountId, setToAccountId] = useState("");
   const [recipient, setRecipient] = useState("");
   const [iban, setIban] = useState("");
   const [amount, setAmount] = useState("");
   const [purpose, setPurpose] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
   // Standing order creation
   const [showSoForm, setShowSoForm] = useState(false);
@@ -46,13 +47,39 @@ export function TransfersPage() {
   const [approving, setApproving] = useState(false);
 
   useEffect(() => {
-    Promise.all([api.accounts(), api.recipients(), api.standingOrders()])
-      .then(([acc, rec, so]) => {
-        setAccounts(acc.accounts);
-        setRecipients(rec.recipients);
-        setStandingOrders(so.standingOrders);
+    let active = true;
+    setLoadError("");
+    Promise.allSettled([api.accounts(), api.recipients(), api.standingOrders()])
+      .then(([accountsResult, recipientsResult, ordersResult]) => {
+        if (!active) return;
+        const errors: string[] = [];
+        if (accountsResult.status === "fulfilled") {
+          const nextAccounts = accountsResult.value.accounts;
+          const nextFromAccountId = nextAccounts.some((account) => account.id === fromAccountId)
+            ? fromAccountId
+            : nextAccounts[0]?.id ?? "";
+          setAccounts(nextAccounts);
+          setFromAccountId(nextFromAccountId);
+          setToAccountId((current) =>
+            nextAccounts.some((account) => account.id === current && account.id !== nextFromAccountId)
+              ? current
+              : nextAccounts.find((account) => account.id !== nextFromAccountId)?.id ?? ""
+          );
+        } else {
+          errors.push(accountsResult.reason instanceof Error ? accountsResult.reason.message : "Konten konnten nicht geladen werden.");
+        }
+        if (recipientsResult.status === "fulfilled") setRecipients(recipientsResult.value.recipients);
+        else errors.push(recipientsResult.reason instanceof Error ? recipientsResult.reason.message : "Empfänger konnten nicht geladen werden.");
+        if (ordersResult.status === "fulfilled") setStandingOrders(ordersResult.value.standingOrders);
+        else errors.push(ordersResult.reason instanceof Error ? ordersResult.reason.message : "Daueraufträge konnten nicht geladen werden.");
+        setLoadError(errors.join(" "));
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        if (active) setLoadError(err instanceof Error ? err.message : "Überweisungsdaten konnten nicht geladen werden.");
+      });
+    return () => {
+      active = false;
+    };
   }, [dataVersion]);
 
   const fromAcc = accounts.find((a) => a.id === fromAccountId);
@@ -177,6 +204,12 @@ export function TransfersPage() {
 
   return (
     <div className="space-y-6">
+      {loadError ? (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+          {loadError}
+        </div>
+      ) : null}
+
       {/* Tabs */}
       <div className="flex flex-wrap gap-2">
         {tabs.map((t) => {
@@ -365,7 +398,13 @@ export function TransfersPage() {
               </label>
               <select
                 value={fromAccountId}
-                onChange={(e) => setFromAccountId(e.target.value)}
+                onChange={(e) => {
+                  const nextFrom = e.target.value;
+                  setFromAccountId(nextFrom);
+                  if (toAccountId === nextFrom) {
+                    setToAccountId(accounts.find((account) => account.id !== nextFrom)?.id ?? "");
+                  }
+                }}
                 className="dkb-input"
               >
                 {accounts.map((a) => (
@@ -458,7 +497,7 @@ export function TransfersPage() {
             <div className="flex justify-end pt-2">
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || accounts.length === 0}
                 className="dkb-btn-primary h-12 min-w-52"
               >
                 {tab === "instant" ? (

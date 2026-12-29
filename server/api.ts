@@ -5,6 +5,7 @@ import type {
   Card,
   CategoryBreakdown,
   DepotResponse,
+  SavedRecipient,
   StandingOrder,
   Transaction,
   TransactionCategory,
@@ -29,6 +30,65 @@ function round2(n: number): number {
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+function completeTransfer(
+  db: ReturnType<typeof getDb>,
+  userId: string,
+  payload: TransferPayload
+): Transaction {
+  const source = db.accounts.find((account) => account.id === payload.fromAccountId && account.userId === userId);
+  if (!source) throw new Error("Auftraggeberkonto wurde nicht gefunden.");
+  if (!Number.isFinite(payload.amount) || payload.amount <= 0) throw new Error("Bitte einen gültigen Betrag größer als 0 € eingeben.");
+  if (source.availableBalance < payload.amount) throw new Error("Das verfügbare Guthaben reicht für diese Überweisung nicht aus.");
+
+  const date = todayIso();
+  const transactionId = `tx-${crypto.randomUUID()}`;
+  const transaction: Transaction = {
+    id: transactionId,
+    accountId: source.id,
+    bookingDate: date,
+    valutaDate: date,
+    counterparty: payload.mode === "internal" ? "Umbuchung" : (payload.recipient ?? "").trim(),
+    counterpartyIban: payload.mode === "internal" ? undefined : formatIban(payload.iban ?? ""),
+    purpose: payload.purpose.trim(),
+    amount: -round2(payload.amount),
+    currency: "EUR",
+    category: payload.mode === "internal" ? "umbuchung" : "sonstiges",
+    status: "booked",
+    kind: payload.mode,
+  };
+
+  if (payload.mode === "internal") {
+    const destination = db.accounts.find(
+      (account) => account.id === payload.toAccountId && account.userId === userId
+    );
+    if (!destination || destination.id === source.id) throw new Error("Bitte ein anderes eigenes Zielkonto auswählen.");
+    source.balance = round2(source.balance - payload.amount);
+    source.availableBalance = round2(source.availableBalance - payload.amount);
+    destination.balance = round2(destination.balance + payload.amount);
+    destination.availableBalance = round2(destination.availableBalance + payload.amount);
+    transaction.counterparty = destination.name;
+    db.transactions.push(transaction, {
+      ...transaction,
+      id: `tx-${crypto.randomUUID()}`,
+      accountId: destination.id,
+      counterparty: source.name,
+      counterpartyIban: source.iban,
+      amount: round2(payload.amount),
+    });
+  } else {
+    const iban = payload.iban?.trim() ?? "";
+    if (!payload.recipient?.trim() || !isValidIban(iban)) {
+      throw new Error("Bitte einen Empfänger und eine gültige IBAN eingeben.");
+    }
+    source.balance = round2(source.balance - payload.amount);
+    source.availableBalance = round2(source.availableBalance - payload.amount);
+    db.transactions.push(transaction);
+  }
+
+  saveDb(db);
+  return transaction;
 }
 
 function sendJson(
@@ -153,6 +213,29 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
         return;
       }
 
+      if (challenge.type === "transfer") {
+        const payload = challenge.payload as TransferPayload | undefined;
+        if (!payload) {
+          sendJson(res, 400, { error: "Überweisungsdaten fehlen." });
+          return;
+        }
+        try {
+          const transaction = completeTransfer(db, challenge.userId, payload);
+          challenge.status = "approved";
+          saveDb(db);
+          sendJson(res, 200, {
+            status: "completed",
+            transaction,
+            message: "Überweisung erfolgreich ausgeführt.",
+          });
+        } catch (err) {
+          sendJson(res, 400, {
+            error: err instanceof Error ? err.message : "Überweisung fehlgeschlagen.",
+          });
+        }
+        return;
+      }
+
       challenge.status = "approved";
       saveDb(db);
 
@@ -204,6 +287,89 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
       const accounts = db.accounts.filter((a) => a.userId === user.id);
       const totalLiquidity = round2(accounts.reduce((sum, a) => sum + a.balance, 0));
       sendJson(res, 200, { accounts, totalLiquidity, totalAssets: totalLiquidity, depotValue: 0, depotGain: 0, depotGainPct: 0 });
+      return;
+    }
+
+    if (method === "GET" && pathname === "/api/recipients") {
+      const recipients: SavedRecipient[] = user.id === "usr-bank-1" ? db.savedRecipients : [];
+      sendJson(res, 200, { recipients });
+      return;
+    }
+
+    if (method === "GET" && pathname === "/api/standing-orders") {
+      const standingOrders = db.standingOrders.filter((order) => userAccountIds.has(order.accountId));
+      sendJson(res, 200, { standingOrders });
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/transfers") {
+      const payload = await readJsonBody<TransferPayload>(req);
+      if (!["sepa", "instant", "internal"].includes(payload.mode)) {
+        sendJson(res, 400, { error: "Ungültige Überweisungsart." });
+        return;
+      }
+      const source = db.accounts.find((account) => account.id === payload.fromAccountId && account.userId === user.id);
+      if (!source) {
+        sendJson(res, 400, { error: "Auftraggeberkonto wurde nicht gefunden." });
+        return;
+      }
+      if (!Number.isFinite(payload.amount) || payload.amount <= 0) {
+        sendJson(res, 400, { error: "Bitte einen gültigen Betrag größer als 0 € eingeben." });
+        return;
+      }
+      if (source.availableBalance < payload.amount) {
+        sendJson(res, 400, { error: "Das verfügbare Guthaben reicht für diese Überweisung nicht aus." });
+        return;
+      }
+      if (payload.mode === "internal") {
+        const destination = db.accounts.find(
+          (account) => account.id === payload.toAccountId && account.userId === user.id
+        );
+        if (!destination || destination.id === source.id) {
+          sendJson(res, 400, { error: "Bitte ein anderes eigenes Zielkonto auswählen." });
+          return;
+        }
+      } else if (!payload.recipient?.trim() || !isValidIban(payload.iban ?? "")) {
+        sendJson(res, 400, { error: "Bitte einen Empfänger und eine gültige IBAN eingeben." });
+        return;
+      }
+
+      if (payload.amount >= TRANSFER_2FA_THRESHOLD) {
+        const challengeId = `chl-${crypto.randomUUID().slice(0, 12)}`;
+        const now = Date.now();
+        const verificationCode = String(crypto.randomInt(10, 99));
+        db.challenges = db.challenges.filter((challenge) => challenge.expiresAt > now);
+        db.challenges.push({
+          id: challengeId,
+          type: "transfer",
+          userId: user.id,
+          summary: `${payload.mode === "instant" ? "Echtzeit-Überweisung" : payload.mode === "internal" ? "Umbuchung" : "SEPA-Überweisung"} über ${payload.amount.toFixed(2).replace(".", ",")} €`,
+          verificationCode,
+          expiresAt: now + CHALLENGE_TTL_MS,
+          status: "pending",
+          payload,
+        });
+        saveDb(db);
+        sendJson(res, 200, {
+          status: "requires_2fa",
+          challengeId,
+          verificationCode,
+          expiresAt: now + CHALLENGE_TTL_MS,
+          summary: `${payload.mode === "instant" ? "Echtzeit-Überweisung" : payload.mode === "internal" ? "Umbuchung" : "SEPA-Überweisung"} über ${payload.amount.toFixed(2).replace(".", ",")} €`,
+        });
+        return;
+      }
+
+      try {
+        const transaction = completeTransfer(db, user.id, payload);
+        sendJson(res, 200, {
+          status: "completed",
+          transaction,
+          message: payload.mode === "instant" ? "Echtzeit-Überweisung erfolgreich ausgeführt." : "Überweisung erfolgreich ausgeführt.",
+        });
+      } catch (err) {
+        sendJson(res, 400, { error: err instanceof Error ? err.message : "Überweisung fehlgeschlagen." });
+      }
       return;
     }
 
