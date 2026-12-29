@@ -39,5 +39,6 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     port: 8080,
+    allowedHosts: ["dafa4c31-eda3-4713-9895-a80903d47484--8080.eastus2.adcproxy.io"],
   },
 });
