@@ -11,6 +11,7 @@ import {
   Mail,
   Moon,
   Settings,
+  Smartphone,
   Sun,
   TrendingUp,
 } from "lucide-react";
@@ -48,6 +49,7 @@ const NAV_ITEMS: NavItem[] = [
 export function AppShell({
   route,
   onNavigate,
+  onOpenMobilePreview,
   title,
   subtitle,
   action,
@@ -55,6 +57,7 @@ export function AppShell({
 }: {
   route: AppRoute;
   onNavigate: (r: AppRoute) => void;
+  onOpenMobilePreview?: () => void;
   title: string;
   subtitle?: string;
   action?: ReactNode;
@@ -115,7 +118,18 @@ export function AppShell({
         </nav>
 
         {/* User profile footer */}
-        <div className="mt-4 space-y-3 border-t border-line pt-4 dark:border-slate-800">
+        <div className="mt-4 space-y-2.5 border-t border-line pt-4 dark:border-slate-800">
+          {onOpenMobilePreview ? (
+            <button
+              type="button"
+              onClick={onOpenMobilePreview}
+              className="flex w-full items-center gap-2.5 rounded-xl bg-dkb-soft px-3 py-2 text-xs font-semibold text-dkb transition hover:bg-dkb hover:text-white dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-dkb dark:hover:text-white cursor-pointer"
+            >
+              <Smartphone className="h-4 w-4" />
+              Mobil-Vorschau (/mobile)
+            </button>
+          ) : null}
+
           <button
             type="button"
             onClick={() => onNavigate("settings")}
@@ -158,6 +172,18 @@ export function AppShell({
             </div>
 
             <div className="flex items-center gap-2">
+              {onOpenMobilePreview ? (
+                <button
+                  type="button"
+                  onClick={onOpenMobilePreview}
+                  title="Standalone Mobil-Vorschau öffnen"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dkb/30 bg-dkb-soft px-2.5 text-xs font-semibold text-dkb transition-colors hover:bg-dkb hover:text-white dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300 cursor-pointer"
+                >
+                  <Smartphone className="h-4 w-4" />
+                  <span className="hidden sm:inline">Mobil-Vorschau</span>
+                </button>
+              ) : null}
+
               <button
                 type="button"
                 onClick={togglePrivacyMode}
@@ -219,7 +245,7 @@ export function AppShell({
           <div className="animate-fade-in">{children}</div>
 
           <footer className="mt-12 border-t border-line pt-5 text-center text-xs text-muted dark:border-slate-800 dark:text-slate-500">
-            DKB Online-Banking · Lokale Datenverwaltung
+            DKB Online-Banking · Cloud Firestore & Firebase Auth
           </footer>
         </main>
       </div>

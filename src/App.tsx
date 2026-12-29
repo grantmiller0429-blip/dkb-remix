@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppShell, type AppRoute } from "@/components/AppShell";
 import { AppProvider, useApp } from "@/context/AppContext";
 import { AnalyticsPage } from "@/pages/AnalyticsPage";
@@ -7,6 +7,7 @@ import { DashboardPage } from "@/pages/DashboardPage";
 import { DepotPage } from "@/pages/DepotPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { MailboxPage } from "@/pages/MailboxPage";
+import { MobileAccountPreview } from "@/pages/MobileAccountPreview";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { TransactionsPage } from "@/pages/TransactionsPage";
 import { TransfersPage } from "@/pages/TransfersPage";
@@ -46,9 +47,38 @@ const PAGE_META: Record<AppRoute, { title: string; subtitle: string }> = {
   },
 };
 
+function isMobileStandaloneLocation(): boolean {
+  const path = window.location.pathname.replace(/\/+$/, "");
+  const params = new URLSearchParams(window.location.search);
+  return path === "/mobile" || params.get("view") === "mobile";
+}
+
 function BankingApp() {
   const { user, loading } = useApp();
   const [route, setRoute] = useState<AppRoute>("dashboard");
+  const [mobileStandalone, setMobileStandalone] = useState<boolean>(() =>
+    isMobileStandaloneLocation()
+  );
+
+  useEffect(() => {
+    const onPopState = () => setMobileStandalone(isMobileStandaloneLocation());
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  function openMobileStandalone() {
+    if (window.location.pathname !== "/mobile") {
+      window.history.pushState({}, "", "/mobile");
+    }
+    setMobileStandalone(true);
+  }
+
+  function exitMobileStandalone() {
+    if (window.location.pathname === "/mobile" || window.location.search.includes("view=mobile")) {
+      window.history.pushState({}, "", "/");
+    }
+    setMobileStandalone(false);
+  }
 
   if (loading) {
     return (
@@ -67,12 +97,17 @@ function BankingApp() {
     return <LoginPage />;
   }
 
+  if (mobileStandalone) {
+    return <MobileAccountPreview onExitStandalone={exitMobileStandalone} />;
+  }
+
   const meta = PAGE_META[route];
 
   return (
     <AppShell
       route={route}
       onNavigate={setRoute}
+      onOpenMobilePreview={openMobileStandalone}
       title={meta.title}
       subtitle={meta.subtitle}
     >
