@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  AlertCircle,
   ArrowRight,
   ExternalLink,
   Eye,
@@ -24,10 +25,8 @@ const POPUP_FALLBACK_CODES = new Set([
 ]);
 
 interface PendingLoginChallenge {
-  mode: "signin" | "register";
   email: string;
   password: string;
-  fullName?: string;
   verificationCode: string;
   expiresAt: number;
   summary: string;
@@ -49,10 +48,6 @@ function formatAuthError(err: unknown): string {
       return "E-Mail oder Passwort / PIN ungültig.";
     case "auth/invalid-email":
       return "Bitte eine gültige E-Mail-Adresse eingeben.";
-    case "auth/weak-password":
-      return "Das Passwort / die PIN muss mindestens 6 Zeichen lang sein.";
-    case "auth/email-already-in-use":
-      return "Für diese E-Mail-Adresse existiert bereits ein Konto. Bitte melde dich an.";
     case "auth/operation-not-allowed":
       return "E-Mail/Passwort-Anmeldung ist in der Firebase Console noch nicht aktiviert. Aktiviere den Anbieter unter Authentication → Sign-in method oder melde dich mit Google an.";
     case "auth/too-many-requests":
@@ -69,8 +64,6 @@ function formatAuthError(err: unknown): string {
 
 export function LoginPage() {
   const { darkMode, toggleDarkMode, setAuthenticatedUser, toast } = useApp();
-  const [authMode, setAuthMode] = useState<"signin" | "register">("signin");
-  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [pin, setPin] = useState("");
   const [showPin, setShowPin] = useState(false);
@@ -80,6 +73,9 @@ export function LoginPage() {
   const [showOpenInBrowser, setShowOpenInBrowser] = useState(false);
   const [challenge, setChallenge] = useState<PendingLoginChallenge | null>(null);
   const [approving, setApproving] = useState(false);
+
+  const emailRef = useRef<HTMLInputElement>(null);
+  const pinRef = useRef<HTMLInputElement>(null);
 
   const standaloneUrl = (() => {
     const url = new URL(window.location.href);
@@ -105,27 +101,29 @@ export function LoginPage() {
     e.preventDefault();
     setError("");
     const cleanEmail = email.trim();
-    if (!cleanEmail || !pin) {
-      setError("Bitte E-Mail-Adresse und Passwort / PIN eingeben.");
+    if (!cleanEmail) {
+      setError("Bitte eine gültige E-Mail-Adresse eingeben.");
+      emailRef.current?.focus();
+      return;
+    }
+    if (!pin) {
+      setError("Bitte Passwort / PIN eingeben.");
+      pinRef.current?.focus();
       return;
     }
     if (pin.length < 6) {
       setError("Das Passwort / die PIN muss mindestens 6 Zeichen lang sein.");
+      pinRef.current?.focus();
       return;
     }
 
     const verificationCode = String(Math.floor(10 + Math.random() * 89));
     setChallenge({
-      mode: authMode,
       email: cleanEmail,
       password: pin,
-      fullName: authMode === "register" ? fullName.trim() : undefined,
       verificationCode,
       expiresAt: Date.now() + 5 * 60 * 1000,
-      summary:
-        authMode === "register"
-          ? `Registrierung im Web-Banking (${cleanEmail})`
-          : `Anmeldung im Web-Banking (${cleanEmail})`,
+      summary: `Anmeldung im Web-Banking (${cleanEmail})`,
     });
   }
 
@@ -140,17 +138,10 @@ export function LoginPage() {
     setApproving(true);
     setSubmitting(true);
     try {
-      const profile =
-        challenge.mode === "register"
-          ? await api.registerWithEmail(challenge.email, challenge.password, challenge.fullName)
-          : await api.signInWithEmail(challenge.email, challenge.password);
+      const profile = await api.signInWithEmail(challenge.email, challenge.password);
       setChallenge(null);
       setAuthenticatedUser(profile);
-      toast(
-        challenge.mode === "register"
-          ? `Konto erstellt — willkommen, ${profile.fullName.split(" ")[0]}!`
-          : `Erfolgreich angemeldet, ${profile.fullName.split(" ")[0]}!`
-      );
+      toast(`Erfolgreich angemeldet, ${profile.fullName.split(" ")[0]}!`);
     } catch (err) {
       setChallenge(null);
       setError(formatAuthError(err));
@@ -193,7 +184,7 @@ export function LoginPage() {
               type="button"
               onClick={toggleDarkMode}
               aria-label="Designmodus wechseln"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-white text-muted hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-muted hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 cursor-pointer"
             >
               {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -211,78 +202,34 @@ export function LoginPage() {
                 <Sparkles className="h-3.5 w-3.5" />
                 Web-Banking 2026
               </span>
-              <h1 className="mt-4 text-3xl font-bold tracking-tight text-ink dark:text-white">
-                {authMode === "signin" ? "Anmelden" : "Konto erstellen"}
-              </h1>
-              <p className="mt-1.5 text-sm text-muted dark:text-slate-400">
-                {authMode === "signin"
-                  ? "Melde dich im DKB Web-Banking an. Alle Daten werden sicher in Cloud Firestore gespeichert."
-                  : "Erstelle dein persönliches Firebase-Banking-Konto mit automatischer Startkonfiguration."}
-              </p>
-            </div>
-
-            {/* Mode Toggle */}
-            <div className="mb-5 grid grid-cols-2 rounded-xl border border-line bg-canvas p-1 text-xs font-semibold dark:border-slate-700/70 dark:bg-slate-900/60">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode("signin");
-                  setError("");
-                }}
-                className={`rounded-lg py-2 transition cursor-pointer ${
-                  authMode === "signin"
-                    ? "bg-white text-ink shadow-sm dark:bg-slate-800 dark:text-white"
-                    : "text-muted hover:text-ink dark:text-slate-400 dark:hover:text-white"
-                }`}
+              <h1
+                id="login-heading"
+                className="mt-4 text-3xl font-bold tracking-tight text-ink dark:text-white"
               >
                 Anmelden
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode("register");
-                  setError("");
-                }}
-                className={`rounded-lg py-2 transition cursor-pointer ${
-                  authMode === "register"
-                    ? "bg-white text-ink shadow-sm dark:bg-slate-800 dark:text-white"
-                    : "text-muted hover:text-ink dark:text-slate-400 dark:hover:text-white"
-                }`}
-              >
-                Neu registrieren
-              </button>
+              </h1>
+              <p className="mt-1.5 text-sm text-muted dark:text-slate-400">
+                Melde dich im DKB Web-Banking an. Alle Daten werden sicher in Cloud Firestore gespeichert.
+              </p>
             </div>
 
             {error ? (
               <div
+                id="login-error"
                 role="alert"
-                className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+                className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
               >
-                {error}
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{error}</span>
               </div>
             ) : null}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {authMode === "register" ? (
-                <div>
-                  <label
-                    htmlFor="login-fullname"
-                    className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200"
-                  >
-                    Vollständiger Name
-                  </label>
-                  <input
-                    id="login-fullname"
-                    type="text"
-                    autoComplete="name"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="z. B. Lena Bergmann"
-                    className="dkb-input"
-                  />
-                </div>
-              ) : null}
-
+            <form
+              method="post"
+              aria-labelledby="login-heading"
+              onSubmit={handleSubmit}
+              className="space-y-4"
+            >
               <div>
                 <label
                   htmlFor="login-email"
@@ -291,13 +238,24 @@ export function LoginPage() {
                   E-Mail / Anmeldename
                 </label>
                 <input
+                  ref={emailRef}
                   id="login-email"
+                  name="email"
                   type="email"
                   autoComplete="username"
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  enterKeyHint="next"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (error) setError("");
+                  }}
                   placeholder="name@beispiel.de"
-                  className="dkb-input"
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? "login-error" : undefined}
+                  className="dkb-input min-h-12 text-base"
                   required
                 />
               </div>
@@ -311,23 +269,32 @@ export function LoginPage() {
                 </label>
                 <div className="relative">
                   <input
+                    ref={pinRef}
                     id="login-pin"
+                    name="password"
                     type={showPin ? "text" : "password"}
-                    autoComplete={authMode === "register" ? "new-password" : "current-password"}
+                    autoComplete="current-password"
+                    enterKeyHint="done"
                     value={pin}
-                    onChange={(e) => setPin(e.target.value)}
+                    onChange={(e) => {
+                      setPin(e.target.value);
+                      if (error) setError("");
+                    }}
                     placeholder="••••••"
                     minLength={6}
-                    className="dkb-input pr-11"
+                    aria-invalid={Boolean(error)}
+                    aria-describedby={error ? "login-error" : undefined}
+                    className="dkb-input min-h-12 pr-12 text-base"
                     required
                   />
                   <button
                     type="button"
                     onClick={() => setShowPin((s) => !s)}
+                    aria-pressed={showPin}
                     aria-label={showPin ? "Passwort verbergen" : "Passwort anzeigen"}
-                    className="absolute inset-y-0 right-0 flex items-center px-3 text-muted hover:text-ink dark:hover:text-white cursor-pointer"
+                    className="absolute inset-y-0 right-0 flex min-w-12 items-center justify-center px-3 text-muted hover:text-ink dark:hover:text-white cursor-pointer"
                   >
-                    {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showPin ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
                   </button>
                 </div>
               </div>
@@ -335,14 +302,10 @@ export function LoginPage() {
               <button
                 type="submit"
                 disabled={submitting || googleSubmitting}
-                className="dkb-btn-primary mt-2 h-12 w-full"
+                className="dkb-btn-primary mt-2 min-h-12 w-full"
               >
-                {submitting
-                  ? "Wird geprüft …"
-                  : authMode === "signin"
-                    ? "Anmelden"
-                    : "Konto erstellen"}
-                <ArrowRight className="h-4 w-4" />
+                {submitting ? "Wird geprüft …" : "Anmelden"}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </form>
 
@@ -357,7 +320,7 @@ export function LoginPage() {
               type="button"
               disabled={submitting || googleSubmitting}
               onClick={() => void handleGoogleSignIn()}
-              className="dkb-btn-secondary h-11 w-full justify-center gap-2.5"
+              className="dkb-btn-secondary min-h-12 w-full justify-center gap-2.5"
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -380,7 +343,7 @@ export function LoginPage() {
                   className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-dkb hover:underline dark:text-sky-300"
                 >
                   Open in Browser to Sign In
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               </div>
             ) : null}
@@ -391,9 +354,8 @@ export function LoginPage() {
                 Firebase Authentication
               </p>
               <p className="mt-1.5 leading-5">
-                Beim ersten Login werden deine persönlichen Startkonten (Girokonto, Tagesgeld,
-                Gemeinschaftskonto, Visa Kreditkarte und Depot) automatisch in Cloud Firestore
-                angelegt.
+                Melde dich mit deinen bestehenden Zugangsdaten oder deinem Google-Konto an.
+                Deine Konten, Karten und Buchungen werden sicher in Cloud Firestore synchronisiert.
               </p>
             </div>
           </div>
@@ -416,14 +378,14 @@ export function LoginPage() {
 
             <div className="mt-8 grid gap-4 sm:grid-cols-2">
               <div className="rounded-2xl bg-white/10 p-4 backdrop-blur-sm">
-                <Smartphone className="h-5 w-5 text-sky-300" />
+                <Smartphone className="h-5 w-5 text-sky-300" aria-hidden="true" />
                 <h3 className="mt-2.5 text-sm font-semibold">DKB-App Freigabe</h3>
                 <p className="mt-1 text-xs leading-5 text-sky-100/80">
                   Simulierte 2-Faktor-Bestätigung für Login und Überweisungen ab 1.000 €.
                 </p>
               </div>
               <div className="rounded-2xl bg-white/10 p-4 backdrop-blur-sm">
-                <ShieldCheck className="h-5 w-5 text-emerald-300" />
+                <ShieldCheck className="h-5 w-5 text-emerald-300" aria-hidden="true" />
                 <h3 className="mt-2.5 text-sm font-semibold">Cloud Firestore Persistenz</h3>
                 <p className="mt-1 text-xs leading-5 text-sky-100/80">
                   Konten, IBAN-Prüfung, Firebase Auth und Buchungen bleiben dauerhaft erhalten.

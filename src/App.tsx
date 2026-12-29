@@ -66,6 +66,13 @@ function BankingApp() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
+  useEffect(() => {
+    const path = window.location.pathname.replace(/\/+$/, "");
+    if (user && path === "/login") {
+      window.history.replaceState({}, "", "/");
+    }
+  }, [user]);
+
   function openMobileStandalone() {
     if (window.location.pathname !== "/mobile") {
       window.history.pushState({}, "", "/mobile");
