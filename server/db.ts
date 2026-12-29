@@ -140,6 +140,20 @@ export function createSeedDatabase(): BankingDatabase {
       status: "active",
       color: "slate",
     },
+    {
+      id: "acc-fiat",
+      userId,
+      name: "Fiat-Konto",
+      productName: "DKB Girokonto",
+      type: "checking",
+      iban: "DE93 1203 0000 0000 0123 4567",
+      bic: "BYLADEM1001",
+      balance: 8420.75,
+      availableBalance: 8420.75,
+      currency: "EUR",
+      status: "active",
+      color: "teal",
+    },
   ];
 
   const transactions: Transaction[] = [

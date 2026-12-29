@@ -45,6 +45,20 @@ const ACCOUNTS = [
     status: "active",
     color: "teal",
   },
+  {
+    id: "acc-fiat",
+    userId: "usr-bank-1",
+    name: "Fiat-Konto",
+    productName: "DKB Girokonto",
+    type: "checking",
+    iban: "DE93 1203 0000 0000 0123 4567",
+    bic: "BYLADEM1001",
+    balance: 8420.75,
+    availableBalance: 8420.75,
+    currency: "EUR",
+    status: "active",
+    color: "teal",
+  },
 ];
 
 const TRANSACTIONS = [
@@ -223,8 +237,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     if (method === "GET" && path === "/api/accounts") {
       sendJson(res, 200, {
         accounts: ACCOUNTS,
-        totalLiquidity: 25292.37,
-        totalAssets: 38920.5,
+        totalLiquidity: 33713.12,
+        totalAssets: 47341.25,
         depotValue: 13628.13,
         depotGain: 842.3,
         depotGainPct: 6.6,
