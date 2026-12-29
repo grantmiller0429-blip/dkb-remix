@@ -1,4 +1,10 @@
-import { signInWithPopup, signOut } from "firebase/auth";
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile as updateFirebaseProfile,
+} from "firebase/auth";
 import {
   collection,
   deleteDoc,
@@ -328,6 +334,30 @@ export const api = {
 
     await signInWithPopup(auth, googleProvider);
     const profile = await ensureUserSeeded();
+    return toUserProfile(profile);
+  },
+
+  signInWithEmail: async (email: string, password: string): Promise<UserProfile> => {
+    await signInWithEmailAndPassword(auth, email.trim(), password);
+    const profile = await ensureUserSeeded();
+    return toUserProfile(profile);
+  },
+
+  registerWithEmail: async (
+    email: string,
+    password: string,
+    fullName?: string
+  ): Promise<UserProfile> => {
+    const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+    const cleanName = fullName?.trim().slice(0, 120);
+    if (cleanName) {
+      await updateFirebaseProfile(cred.user, { displayName: cleanName });
+    }
+    const profile = await ensureUserSeeded();
+    if (cleanName && profile.fullName !== cleanName) {
+      const { user } = await api.updateProfile({ fullName: cleanName });
+      return user;
+    }
     return toUserProfile(profile);
   },
 
