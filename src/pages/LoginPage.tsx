@@ -1,66 +1,80 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import {
-  ArrowRight,
-  Eye,
-  EyeOff,
+  Database,
+  ExternalLink,
   Lock,
   Moon,
   ShieldCheck,
-  Smartphone,
   Sparkles,
   Sun,
 } from "lucide-react";
 import { Wordmark } from "@/components/logo";
-import { TwoFactorModal } from "@/components/TwoFactorModal";
 import { useApp } from "@/context/AppContext";
-import { api, type LoginChallengeResponse } from "@/lib/api";
+import { api } from "@/lib/api";
+
+const POPUP_FALLBACK_CODES = new Set([
+  "auth/popup-blocked",
+  "auth/popup-closed-by-user",
+  "auth/cancelled-popup-request",
+  "auth/unauthorized-domain",
+]);
+
+function getFirebaseErrorCode(err: unknown): string {
+  if (err && typeof err === "object" && "code" in err && typeof err.code === "string") {
+    return err.code;
+  }
+  return "";
+}
 
 export function LoginPage() {
   const { darkMode, toggleDarkMode, setAuthenticatedUser, toast } = useApp();
-  const [loginName, setLoginName] = useState("kunde.dkb");
-  const [pin, setPin] = useState("123456");
-  const [showPin, setShowPin] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [challenge, setChallenge] = useState<LoginChallengeResponse | null>(null);
-  const [approving, setApproving] = useState(false);
+  const [showOpenInBrowser, setShowOpenInBrowser] = useState(false);
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  const standaloneUrl = (() => {
+    const url = new URL(window.location.href);
+    if (url.hostname === "127.0.0.1") {
+      url.hostname = "localhost";
+    }
+    return url.toString();
+  })();
+
+  useEffect(() => {
+    if (window.location.hostname === "127.0.0.1") {
+      const next = new URL(window.location.href);
+      next.hostname = "localhost";
+      window.location.replace(next.toString());
+      return;
+    }
+    if (window.self !== window.top) {
+      setShowOpenInBrowser(true);
+    }
+  }, []);
+
+  async function handleGoogleSignIn() {
     setError("");
     setSubmitting(true);
     try {
-      const res = await api.login(loginName.trim(), pin);
-      if (res.status === "authenticated") {
-        setAuthenticatedUser(res.user, res.token);
-        toast(`Willkommen zurück, ${res.user.fullName.split(" ")[0]}!`);
-      } else {
-        setChallenge(res);
-      }
+      const profile = await api.signInWithGoogle();
+      setAuthenticatedUser(profile);
+      toast(`Willkommen, ${profile.fullName.split(" ")[0]}!`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Anmeldung fehlgeschlagen.");
+      const code = getFirebaseErrorCode(err);
+      if (POPUP_FALLBACK_CODES.has(code)) {
+        setShowOpenInBrowser(true);
+      }
+      if (code === "auth/unauthorized-domain") {
+        setError(
+          "Diese Domain ist noch nicht für Google Sign-In autorisiert oder wird noch propagiert. Bitte kurz warten und neu laden oder im Browser öffnen."
+        );
+      } else if (code === "auth/popup-blocked" || code === "auth/popup-closed-by-user") {
+        setError("Das Google-Anmeldefenster wurde blockiert oder geschlossen. Bitte erneut versuchen oder die App direkt im Browser öffnen.");
+      } else {
+        setError(err instanceof Error ? err.message : "Anmeldung mit Google fehlgeschlagen.");
+      }
     } finally {
       setSubmitting(false);
-    }
-  }
-
-  async function handleApprove2fa(approve: boolean) {
-    if (!challenge) return;
-    setApproving(true);
-    try {
-      const res = await api.approve2fa(challenge.challengeId, approve);
-      setChallenge(null);
-      if (res.status === "authenticated") {
-        setAuthenticatedUser(res.user, res.token);
-        toast(`Erfolgreich angemeldet, ${res.user.fullName.split(" ")[0]}!`);
-      } else if (res.status === "rejected") {
-        toast("Anmeldung wurde abgelehnt.", "info");
-      }
-    } catch (err) {
-      setChallenge(null);
-      setError(err instanceof Error ? err.message : "Freigabe fehlgeschlagen.");
-    } finally {
-      setApproving(false);
     }
   }
 
@@ -73,7 +87,7 @@ export function LoginPage() {
           <div className="flex items-center gap-3">
             <span className="hidden items-center gap-1.5 text-xs font-medium text-muted dark:text-slate-400 sm:inline-flex">
               <Lock className="h-3.5 w-3.5 text-emerald-500" />
-              Sicherer Login-Bereich
+              Firebase Auth · Sicherer Login
             </span>
             <button
               type="button"
@@ -92,7 +106,7 @@ export function LoginPage() {
         {/* Login Card */}
         <section className="w-full lg:col-span-6">
           <div className="dkb-card mx-auto max-w-md p-5 sm:p-9">
-            <div className="mb-5 sm:mb-6">
+            <div className="mb-6">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-dkb-soft px-3 py-1 text-xs font-semibold text-dkb dark:bg-sky-500/15 dark:text-sky-300">
                 <Sparkles className="h-3.5 w-3.5" />
                 Web-Banking 2026
@@ -101,7 +115,7 @@ export function LoginPage() {
                 Anmelden
               </h1>
               <p className="mt-1.5 text-sm text-muted dark:text-slate-400">
-                Melde dich im DKB Web-Banking an. Alle Daten werden lokal verwaltet.
+                Melde dich mit deinem Google-Konto an. Deine Konten, Buchungen, Karten und Depotdaten werden sicher in deinem privaten Cloud Firestore Bereich gespeichert.
               </p>
             </div>
 
@@ -114,122 +128,45 @@ export function LoginPage() {
               </div>
             ) : null}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="login-name"
-                  className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200"
-                >
-                  Anmeldename
-                </label>
-                <input
-                  id="login-name"
-                  type="text"
-                  autoComplete="username"
-                  value={loginName}
-                  onChange={(e) => setLoginName(e.target.value)}
-                  placeholder="z. B. kunde.dkb"
-                  className="dkb-input"
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void handleGoogleSignIn()}
+              className="dkb-btn-primary h-12 w-full justify-center gap-3 text-base"
+            >
+              <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M21.35 11.1H12v2.98h5.37c-.23 1.48-1.69 4.35-5.37 4.35-3.23 0-5.87-2.67-5.87-5.93s2.64-5.93 5.87-5.93c1.84 0 3.07.78 3.77 1.45l2.57-2.48C16.7 4.02 14.56 3.1 12 3.1 6.97 3.1 2.9 7.17 2.9 12.2S6.97 21.3 12 21.3c6.93 0 9.15-4.86 9.15-7.38 0-.5-.05-.88-.12-1.26l.32-1.56Z"
                 />
-              </div>
+              </svg>
+              {submitting ? "Anmeldung läuft …" : "Mit Google anmelden"}
+            </button>
 
-              <div>
-                <label
-                  htmlFor="login-pin"
-                  className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200"
-                >
-                  Passwort / PIN
-                </label>
-                <div className="relative">
-                  <input
-                    id="login-pin"
-                    type={showPin ? "text" : "password"}
-                    autoComplete="current-password"
-                    value={pin}
-                    onChange={(e) => setPin(e.target.value)}
-                    placeholder="••••••"
-                    className="dkb-input pr-11"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPin((s) => !s)}
-                    aria-label={showPin ? "Passwort verbergen" : "Passwort anzeigen"}
-                    className="absolute inset-y-0 right-0 flex items-center px-3 text-muted hover:text-ink dark:hover:text-white cursor-pointer"
-                  >
-                    {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="dkb-btn-primary mt-2 h-12 w-full"
-              >
-                {submitting ? "Wird geprüft …" : "Anmelden"}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </form>
-
-            {/* Credentials Hint */}
-            <div className="mt-6 rounded-2xl border border-line bg-canvas p-4 dark:border-slate-700/70 dark:bg-slate-900/50">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted dark:text-slate-400">
-                  Zugangsdaten
+            {showOpenInBrowser ? (
+              <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 text-center dark:border-sky-500/30 dark:bg-sky-500/10">
+                <p className="text-xs text-muted dark:text-slate-300">
+                  Eingebettete Vorschau erkannt oder Popup blockiert?
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginName("kunde.dkb");
-                    setPin("123456");
-                    setError("");
-                  }}
-                  className="text-xs font-semibold text-dkb hover:underline cursor-pointer"
+                <a
+                  href={standaloneUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-dkb hover:underline dark:text-sky-300"
                 >
-                  Ausfüllen
-                </button>
+                  Open in Browser to Sign In
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
               </div>
-              <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-                <div className="rounded-lg bg-white px-3 py-2 dark:bg-slate-800/80">
-                  <span className="block text-muted dark:text-slate-400">Anmeldename</span>
-                  <span className="font-mono font-semibold text-ink dark:text-white">kunde.dkb</span>
-                </div>
-                <div className="rounded-lg bg-white px-3 py-2 dark:bg-slate-800/80">
-                  <span className="block text-muted dark:text-slate-400">Passwort</span>
-                  <span className="font-mono font-semibold text-ink dark:text-white">123456</span>
-                </div>
-              </div>
-              <div className="mt-3 rounded-2xl border border-line bg-canvas p-4 dark:border-slate-700/70 dark:bg-slate-900/50">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted dark:text-slate-400">
-                      Zweiter Beispielzugang
-                    </p>
-                    <p className="mt-1 text-xs font-medium text-ink dark:text-white">Mara Beispiel</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginName("kunde2.dkb");
-                      setPin("f1gL2OBNUjvaM7");
-                      setError("");
-                    }}
-                    className="text-xs font-semibold text-dkb hover:underline cursor-pointer"
-                  >
-                    Ausfüllen
-                  </button>
-                </div>
-                <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-                  <div className="rounded-lg bg-white px-3 py-2 dark:bg-slate-800/80">
-                    <span className="block text-muted dark:text-slate-400">Anmeldename</span>
-                    <span className="font-mono font-semibold text-ink dark:text-white">kunde2.dkb</span>
-                  </div>
-                  <div className="rounded-lg bg-white px-3 py-2 dark:bg-slate-800/80">
-                    <span className="block text-muted dark:text-slate-400">Passwort</span>
-                    <span className="font-mono font-semibold text-ink dark:text-white">f1gL2OBNUjvaM7</span>
-                  </div>
-                </div>
-              </div>
+            ) : null}
+
+            <div className="mt-6 rounded-2xl border border-line bg-canvas p-4 text-xs text-muted dark:border-slate-700/70 dark:bg-slate-900/50 dark:text-slate-400">
+              <p className="font-semibold text-ink dark:text-slate-200">
+                Automatische Ersteinrichtung
+              </p>
+              <p className="mt-1 leading-5">
+                Beim ersten Login werden deine persönlichen Startkonten (Girokonto, Tagesgeld, Gemeinschaftskonto, Visa Kreditkarte und Depot) automatisch in Firestore angelegt.
+              </p>
             </div>
           </div>
         </section>
@@ -238,51 +175,40 @@ export function LoginPage() {
         <section className="hidden space-y-6 lg:col-span-6 lg:block">
           <div className="rounded-3xl bg-gradient-to-br from-dkb-navy via-[#0e2a4f] to-[#0d5fa3] p-8 text-white shadow-xl sm:p-10">
             <p className="text-xs font-bold uppercase tracking-widest text-sky-300">
-              DKB Web-Banking
+              DKB Web-Banking · Firebase
             </p>
             <h2 className="mt-3 text-3xl font-bold leading-tight sm:text-4xl">
-              Dein modernes Online-Banking.
+              Dein modernes Online-Banking in der Cloud.
             </h2>
             <p className="mt-4 text-sm leading-6 text-sky-100/90">
-              Dieses Web-Banking-Erlebnis umfasst
-              Finanzstatus, Echtzeit-Überweisung, Daueraufträgen, Kartensteuerung,
-              Depot-Orders, Postfach und 2FA-Freigabe nach – komplett lokal.
+              Finanzstatus, Echtzeit-Überweisungen, Daueraufträge, Kartensteuerung,
+              Depot-Orders, Postfach und 2FA-Freigabe — dauerhaft gespeichert mit
+              Cloud Firestore und geschützt durch Firebase Authentication.
             </p>
 
             <div className="mt-8 grid gap-4 sm:grid-cols-2">
               <div className="rounded-2xl bg-white/10 p-4 backdrop-blur-sm">
-                <Smartphone className="h-5 w-5 text-sky-300" />
-                <h3 className="mt-2.5 text-sm font-semibold">DKB-App Freigabe</h3>
+                <ShieldCheck className="h-5 w-5 text-emerald-300" />
+                <h3 className="mt-2.5 text-sm font-semibold">Firebase Authentication</h3>
                 <p className="mt-1 text-xs leading-5 text-sky-100/80">
-                  Simulierte 2-Faktor-Bestätigung für Login und Überweisungen ab 1.000 €.
+                  Sichere Google-Anmeldung mit strikt benutzergebundenen Sicherheitsregeln.
                 </p>
               </div>
               <div className="rounded-2xl bg-white/10 p-4 backdrop-blur-sm">
-                <ShieldCheck className="h-5 w-5 text-emerald-300" />
-                <h3 className="mt-2.5 text-sm font-semibold">Persistentes API-Backend</h3>
+                <Database className="h-5 w-5 text-sky-300" />
+                <h3 className="mt-2.5 text-sm font-semibold">Cloud Firestore Persistenz</h3>
                 <p className="mt-1 text-xs leading-5 text-sky-100/80">
-                  Konten, IBAN-Prüfung, Scrypt-Hashing, Sessions und Buchungen bleiben erhalten.
+                  Alle Kontostände, Überweisungen, Kartenlimits und Depot-Orders bleiben dauerhaft erhalten.
                 </p>
               </div>
             </div>
           </div>
-
         </section>
       </main>
 
       <footer className="border-t border-line bg-white px-4 py-5 text-center text-xs text-muted dark:border-slate-800 dark:bg-[#0a192e] dark:text-slate-400">
-        DKB Online-Banking
+        DKB Online-Banking · Powered by Firebase & Google Cloud
       </footer>
-
-      <TwoFactorModal
-        open={Boolean(challenge)}
-        summary={challenge?.summary ?? ""}
-        verificationCode={challenge?.verificationCode ?? ""}
-        expiresAt={challenge?.expiresAt ?? Date.now()}
-        loading={approving}
-        onApprove={() => void handleApprove2fa(true)}
-        onReject={() => void handleApprove2fa(false)}
-      />
     </div>
   );
 }

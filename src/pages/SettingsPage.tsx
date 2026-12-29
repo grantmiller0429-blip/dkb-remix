@@ -134,11 +134,11 @@ export function SettingsPage() {
         <div className="dkb-card space-y-3 p-6">
           <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
             <ShieldCheck className="h-5 w-5" />
-            <h2 className="text-base font-bold text-ink dark:text-white">Lokale Datenbank</h2>
+            <h2 className="text-base font-bold text-ink dark:text-white">Cloud Firestore</h2>
           </div>
           <p className="text-xs leading-5 text-muted dark:text-slate-400">
-            Alle Änderungen (Überweisungen, Kartenlimits, Depot-Orders, Postfach) werden lokal
-            gespeichert.
+            Alle Änderungen (Überweisungen, Kartenlimits, Daueraufträge, Depot-Orders, Postfach)
+            werden sicher in deinem persönlichen Cloud Firestore Bereich gespeichert.
           </p>
         </div>
       </div>

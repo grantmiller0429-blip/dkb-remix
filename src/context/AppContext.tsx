@@ -6,8 +6,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { onAuthStateChanged } from "firebase/auth";
 import type { UserProfile } from "@shared/types";
-import { api, setStoredToken } from "@/lib/api";
+import { api } from "@/lib/api";
+import { auth } from "@/lib/firebase";
 
 export interface ToastItem {
   id: string;
@@ -25,7 +27,7 @@ interface AppContextValue {
   refreshSession: () => Promise<void>;
   refreshData: () => void;
   setUnreadMessages: (count: number) => void;
-  setAuthenticatedUser: (user: UserProfile, token?: string) => void;
+  setAuthenticatedUser: (user: UserProfile) => void;
   toggleDarkMode: () => void;
   togglePrivacyMode: () => void;
   logout: () => Promise<void>;
@@ -54,7 +56,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem("dkb_dark_mode", String(darkMode));
     } catch {
-      // ignore
+      // ignore storage errors
     }
   }, [darkMode]);
 
@@ -67,31 +69,48 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshSession = useCallback(async () => {
+    if (!auth.currentUser) {
+      setUser(null);
+      setUnreadMessages(0);
+      setLoading(false);
+      return;
+    }
     try {
       const me = await api.me();
       setUser(me.user);
       setUnreadMessages(me.unreadMessages);
       setPrivacyMode(me.user.preferences.privacyMode);
-    } catch {
-      setUser(null);
-      setUnreadMessages(0);
+      setDarkMode(me.user.preferences.darkMode);
+    } catch (err) {
+      console.error("Failed to load user profile:", err);
+      toast("Profil konnte nicht aus Firestore geladen werden.", "error");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
-    void refreshSession();
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      if (!firebaseUser) {
+        setUser(null);
+        setUnreadMessages(0);
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      void refreshSession();
+    });
+    return () => unsubscribe();
   }, [refreshSession]);
 
   const refreshData = useCallback(() => {
     setDataVersion((v) => v + 1);
   }, []);
 
-  const setAuthenticatedUser = useCallback((u: UserProfile, token?: string) => {
-    if (token) setStoredToken(token);
+  const setAuthenticatedUser = useCallback((u: UserProfile) => {
     setUser(u);
     setPrivacyMode(u.preferences.privacyMode);
+    setDarkMode(u.preferences.darkMode);
     setDataVersion((v) => v + 1);
     void api.messages().then((m) => setUnreadMessages(m.unreadCount)).catch(() => {});
   }, []);
@@ -99,7 +118,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const toggleDarkMode = useCallback(() => {
     setDarkMode((prev) => {
       const next = !prev;
-      if (user) {
+      if (user && auth.currentUser) {
         void api.updateProfile({ preferences: { darkMode: next } }).catch(() => {});
       }
       return next;
@@ -109,7 +128,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const togglePrivacyMode = useCallback(() => {
     setPrivacyMode((prev) => {
       const next = !prev;
-      if (user) {
+      if (user && auth.currentUser) {
         void api.updateProfile({ preferences: { privacyMode: next } }).catch(() => {});
       }
       return next;

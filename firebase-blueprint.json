@@ -1,0 +1,350 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user's private DKB banking profile and UI preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID (immutable, must match document ID)",
+          "maxLength": 128
+        },
+        "loginName": {
+          "type": "string",
+          "description": "Display handle or email prefix",
+          "maxLength": 120
+        },
+        "fullName": {
+          "type": "string",
+          "description": "User full name",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address",
+          "maxLength": 320
+        },
+        "phone": {
+          "type": "string",
+          "description": "Masked or contact phone number",
+          "maxLength": 40
+        },
+        "customerSince": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD",
+          "maxLength": 20
+        },
+        "tier": {
+          "type": "string",
+          "description": "Account status tier (Aktivstatus or Standard)",
+          "maxLength": 24
+        },
+        "preferences": {
+          "type": "object",
+          "description": "UI and notification preferences (darkMode, privacyMode, pushTransactions, pushSecurity, pushOffers, language)"
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Whether initial starter accounts have been seeded"
+        }
+      },
+      "required": [
+        "uid",
+        "loginName",
+        "fullName",
+        "email",
+        "phone",
+        "customerSince",
+        "tier",
+        "preferences",
+        "seeded"
+      ]
+    },
+    "Account": {
+      "title": "Bank Account",
+      "description": "User checking, savings, joint, or credit card account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 80 },
+        "productName": { "type": "string", "maxLength": 80 },
+        "type": { "type": "string", "maxLength": 20 },
+        "iban": { "type": "string", "maxLength": 42 },
+        "bic": { "type": "string", "maxLength": 20 },
+        "balance": { "type": "number" },
+        "availableBalance": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "interestRate": { "type": "number" },
+        "creditLimit": { "type": "number" },
+        "overdraftLimit": { "type": "number" },
+        "status": { "type": "string", "maxLength": 20 },
+        "color": { "type": "string", "maxLength": 20 }
+      },
+      "required": [
+        "id",
+        "userId",
+        "name",
+        "productName",
+        "type",
+        "iban",
+        "bic",
+        "balance",
+        "availableBalance",
+        "currency",
+        "status",
+        "color"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Booked or pending banking transaction belonging to a user account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "accountId": { "type": "string", "maxLength": 64 },
+        "bookingDate": { "type": "string", "maxLength": 20 },
+        "valutaDate": { "type": "string", "maxLength": 20 },
+        "counterparty": { "type": "string", "maxLength": 140 },
+        "counterpartyIban": { "type": "string", "maxLength": 42 },
+        "counterpartyBic": { "type": "string", "maxLength": 20 },
+        "purpose": { "type": "string", "maxLength": 280 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "category": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "maxLength": 16 },
+        "kind": { "type": "string", "maxLength": 24 }
+      },
+      "required": [
+        "id",
+        "accountId",
+        "bookingDate",
+        "valutaDate",
+        "counterparty",
+        "purpose",
+        "amount",
+        "currency",
+        "category",
+        "status",
+        "kind"
+      ]
+    },
+    "Card": {
+      "title": "Payment Card",
+      "description": "Visa Debit or Credit card configuration and spending limits.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "accountId": { "type": "string", "maxLength": 64 },
+        "holderName": { "type": "string", "maxLength": 100 },
+        "type": { "type": "string", "maxLength": 24 },
+        "label": { "type": "string", "maxLength": 80 },
+        "maskedNumber": { "type": "string", "maxLength": 32 },
+        "last4": { "type": "string", "maxLength": 8 },
+        "expiry": { "type": "string", "maxLength": 10 },
+        "cvv": { "type": "string", "maxLength": 6 },
+        "status": { "type": "string", "maxLength": 16 },
+        "onlinePayments": { "type": "boolean" },
+        "foreignPayments": { "type": "boolean" },
+        "contactless": { "type": "boolean" },
+        "applePay": { "type": "boolean" },
+        "googlePay": { "type": "boolean" },
+        "dailyLimit": { "type": "number" },
+        "monthlyLimit": { "type": "number" },
+        "monthlySpent": { "type": "number" },
+        "pinLastChanged": { "type": "string", "maxLength": 20 }
+      },
+      "required": [
+        "id",
+        "accountId",
+        "holderName",
+        "type",
+        "label",
+        "maskedNumber",
+        "last4",
+        "expiry",
+        "cvv",
+        "status",
+        "onlinePayments",
+        "foreignPayments",
+        "contactless",
+        "applePay",
+        "googlePay",
+        "dailyLimit",
+        "monthlyLimit",
+        "monthlySpent",
+        "pinLastChanged"
+      ]
+    },
+    "StandingOrder": {
+      "title": "Standing Order",
+      "description": "Recurring scheduled SEPA transfer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "accountId": { "type": "string", "maxLength": 64 },
+        "recipient": { "type": "string", "maxLength": 120 },
+        "iban": { "type": "string", "maxLength": 42 },
+        "amount": { "type": "number" },
+        "purpose": { "type": "string", "maxLength": 200 },
+        "interval": { "type": "string", "maxLength": 16 },
+        "executionDay": { "type": "number" },
+        "nextExecution": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "maxLength": 16 }
+      },
+      "required": [
+        "id",
+        "accountId",
+        "recipient",
+        "iban",
+        "amount",
+        "purpose",
+        "interval",
+        "executionDay",
+        "nextExecution",
+        "status"
+      ]
+    },
+    "DepotHolding": {
+      "title": "Depot Holding",
+      "description": "Securities position in the user's investment depot.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "isin": { "type": "string", "maxLength": 20 },
+        "wkn": { "type": "string", "maxLength": 16 },
+        "name": { "type": "string", "maxLength": 140 },
+        "shortName": { "type": "string", "maxLength": 80 },
+        "assetClass": { "type": "string", "maxLength": 16 },
+        "quantity": { "type": "number" },
+        "avgBuyPrice": { "type": "number" },
+        "currentPrice": { "type": "number" },
+        "dayChangePct": { "type": "number" },
+        "savingsPlanMonthly": { "type": "number" }
+      },
+      "required": [
+        "id",
+        "isin",
+        "wkn",
+        "name",
+        "shortName",
+        "assetClass",
+        "quantity",
+        "avgBuyPrice",
+        "currentPrice",
+        "dayChangePct"
+      ]
+    },
+    "DepotOrder": {
+      "title": "Depot Order",
+      "description": "Executed buy or sell securities order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "holdingId": { "type": "string", "maxLength": 64 },
+        "isin": { "type": "string", "maxLength": 20 },
+        "name": { "type": "string", "maxLength": 140 },
+        "side": { "type": "string", "maxLength": 8 },
+        "quantity": { "type": "number" },
+        "price": { "type": "number" },
+        "fee": { "type": "number" },
+        "total": { "type": "number" },
+        "executedAt": { "type": "string", "maxLength": 40 },
+        "accountId": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "holdingId",
+        "isin",
+        "name",
+        "side",
+        "quantity",
+        "price",
+        "fee",
+        "total",
+        "executedAt",
+        "accountId"
+      ]
+    },
+    "MailboxMessage": {
+      "title": "Mailbox Message",
+      "description": "Bank statement or notification in the user's digital Postfach.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "maxLength": 24 },
+        "title": { "type": "string", "maxLength": 140 },
+        "preview": { "type": "string", "maxLength": 280 },
+        "body": { "type": "string", "maxLength": 5000 },
+        "date": { "type": "string", "maxLength": 20 },
+        "read": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "hasAttachment": { "type": "boolean" },
+        "attachmentName": { "type": "string", "maxLength": 120 }
+      },
+      "required": [
+        "id",
+        "category",
+        "title",
+        "preview",
+        "body",
+        "date",
+        "read",
+        "archived",
+        "hasAttachment"
+      ]
+    },
+    "SavedRecipient": {
+      "title": "Saved Recipient",
+      "description": "Saved SEPA transfer beneficiary.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 120 },
+        "iban": { "type": "string", "maxLength": 42 },
+        "bic": { "type": "string", "maxLength": 20 },
+        "note": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["id", "name", "iban", "bic"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private user banking profile and preferences owned by userId"
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": "Account",
+      "description": "Bank accounts owned by userId"
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "Transactions across userId's accounts"
+    },
+    "/users/{userId}/cards/{cardId}": {
+      "schema": "Card",
+      "description": "Debit and credit cards owned by userId"
+    },
+    "/users/{userId}/standingOrders/{orderId}": {
+      "schema": "StandingOrder",
+      "description": "Recurring standing orders owned by userId"
+    },
+    "/users/{userId}/holdings/{holdingId}": {
+      "schema": "DepotHolding",
+      "description": "Investment depot holdings owned by userId"
+    },
+    "/users/{userId}/depotOrders/{orderId}": {
+      "schema": "DepotOrder",
+      "description": "Executed depot buy/sell orders owned by userId"
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": "MailboxMessage",
+      "description": "Postfach messages owned by userId"
+    },
+    "/users/{userId}/recipients/{recipientId}": {
+      "schema": "SavedRecipient",
+      "description": "Saved transfer recipients owned by userId"
+    }
+  }
+}

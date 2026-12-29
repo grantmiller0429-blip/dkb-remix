@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "massive-passkey-f3x0l",
+    "production": "massive-passkey-f3x0l"
+  }
+}

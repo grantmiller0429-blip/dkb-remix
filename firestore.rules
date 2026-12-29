@@ -1,0 +1,832 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId} (Firebase Auth UID)
+// Fields:
+//   - uid: string (required, immutable, == userId, 1..128 chars)
+//   - loginName: string (required, immutable, 1..120 chars)
+//   - fullName: string (required, 1..120 chars)
+//   - email: string (required, valid email format, 3..320 chars)
+//   - phone: string (required, 1..40 chars)
+//   - customerSince: string (required, immutable, YYYY-MM-DD)
+//   - tier: string (required, immutable, enum: ['Aktivstatus', 'Standard'])
+//   - preferences: map (required, exact keys: darkMode bool, privacyMode bool,
+//     pushTransactions bool, pushSecurity bool, pushOffers bool, language enum ['de', 'en'])
+//   - seeded: bool (required, immutable, true on create)
+//
+// Collection: users/{userId}/accounts
+// Document ID: {accountId}
+// Fields:
+//   - id: string (required, immutable, == accountId, 1..64 chars)
+//   - userId: string (required, immutable, == userId, 1..128 chars)
+//   - name: string (required, 1..80 chars)
+//   - productName: string (required, immutable, 1..80 chars)
+//   - type: string (required, immutable, enum: ['checking', 'savings', 'joint', 'credit'])
+//   - iban: string (required, immutable, 15..42 chars)
+//   - bic: string (required, immutable, 8..20 chars)
+//   - balance: number (required, -1000000..100000000)
+//   - availableBalance: number (required, 0..100000000)
+//   - currency: string (required, immutable, 'EUR')
+//   - interestRate: number (optional, immutable, 0..25)
+//   - creditLimit: number (optional, immutable, 0..1000000)
+//   - overdraftLimit: number (optional, immutable, 0..1000000)
+//   - status: string (required, immutable, enum: ['active', 'restricted'])
+//   - color: string (required, immutable, enum: ['sky', 'navy', 'teal', 'slate'])
+//
+// Collection: users/{userId}/transactions
+// Document ID: {transactionId}
+// Fields (create-only immutable ledger):
+//   - id: string (required, == transactionId, 1..64 chars)
+//   - accountId: string (required, 1..64 chars)
+//   - bookingDate: string (required, YYYY-MM-DD)
+//   - valutaDate: string (required, YYYY-MM-DD)
+//   - counterparty: string (required, 1..140 chars)
+//   - counterpartyIban: string (optional, 1..42 chars)
+//   - counterpartyBic: string (optional, 1..20 chars)
+//   - purpose: string (required, 0..280 chars)
+//   - amount: number (required, -100000000..100000000)
+//   - currency: string (required, 'EUR')
+//   - category: string (required, enum of 12 transaction categories)
+//   - status: string (required, enum: ['booked', 'pending'])
+//   - kind: string (required, enum: ['sepa', 'instant', 'card', 'direct_debit', 'internal', 'salary', 'interest', 'depot'])
+//
+// Collection: users/{userId}/cards
+// Document ID: {cardId}
+// Fields:
+//   - id: string (required, immutable, == cardId, 1..64 chars)
+//   - accountId: string (required, immutable, 1..64 chars)
+//   - holderName: string (required, immutable, 1..100 chars)
+//   - type: string (required, immutable, enum: ['Visa Debit', 'Visa Credit'])
+//   - label: string (required, immutable, 1..80 chars)
+//   - maskedNumber: string (required, immutable, 1..32 chars)
+//   - last4: string (required, immutable, 4 digits)
+//   - expiry: string (required, immutable, MM/YY)
+//   - cvv: string (required, immutable, 3..6 chars)
+//   - status: string (required, enum: ['active', 'frozen'])
+//   - onlinePayments: bool (required)
+//   - foreignPayments: bool (required)
+//   - contactless: bool (required)
+//   - applePay: bool (required)
+//   - googlePay: bool (required)
+//   - dailyLimit: number (required, 250..10000)
+//   - monthlyLimit: number (required, 250..50000)
+//   - monthlySpent: number (required, immutable, 0..1000000)
+//   - pinLastChanged: string (required, YYYY-MM-DD)
+//
+// Collection: users/{userId}/standingOrders
+// Document ID: {orderId}
+// Fields:
+//   - id: string (required, immutable, == orderId, 1..64 chars)
+//   - accountId: string (required, immutable, 1..64 chars)
+//   - recipient: string (required, immutable, 1..120 chars)
+//   - iban: string (required, immutable, 15..42 chars)
+//   - amount: number (required, > 0 and <= 10000000)
+//   - purpose: string (required, 0..200 chars)
+//   - interval: string (required, immutable, enum: ['monthly', 'quarterly', 'weekly'])
+//   - executionDay: int (required, immutable, 1..28)
+//   - nextExecution: string (required, immutable, YYYY-MM-DD)
+//   - status: string (required, enum: ['active', 'paused'], 'active' on create)
+//
+// Collection: users/{userId}/holdings
+// Document ID: {holdingId}
+// Fields:
+//   - id: string (required, immutable, == holdingId, 1..64 chars)
+//   - isin: string (required, immutable, 1..20 chars)
+//   - wkn: string (required, immutable, 1..16 chars)
+//   - name: string (required, immutable, 1..140 chars)
+//   - shortName: string (required, immutable, 1..80 chars)
+//   - assetClass: string (required, immutable, enum: ['ETF', 'Aktie', 'Anleihe'])
+//   - quantity: number (required, 0..100000000)
+//   - avgBuyPrice: number (required, immutable, > 0 and <= 10000000)
+//   - currentPrice: number (required, immutable, > 0 and <= 10000000)
+//   - dayChangePct: number (required, immutable, -100..1000)
+//   - savingsPlanMonthly: number (optional, immutable, 0..1000000)
+//
+// Collection: users/{userId}/depotOrders
+// Document ID: {orderId}
+// Fields (create-only immutable ledger):
+//   - id: string (required, == orderId, 1..64 chars)
+//   - holdingId: string (required, 1..64 chars)
+//   - isin: string (required, 1..20 chars)
+//   - name: string (required, 1..140 chars)
+//   - side: string (required, enum: ['buy', 'sell'])
+//   - quantity: number (required, > 0 and <= 100000000)
+//   - price: number (required, > 0 and <= 10000000)
+//   - fee: number (required, 0..10000)
+//   - total: number (required, 0..1000000000)
+//   - executedAt: string (required, ISO-8601 UTC timestamp, 20..40 chars)
+//   - accountId: string (required, 1..64 chars)
+//
+// Collection: users/{userId}/messages
+// Document ID: {messageId}
+// Fields:
+//   - id: string (required, immutable, == messageId, 1..64 chars)
+//   - category: string (required, immutable, enum: ['Kontoauszug', 'Zinsmitteilung', 'Sicherheit', 'Depot', 'Service'])
+//   - title: string (required, immutable, 1..140 chars)
+//   - preview: string (required, immutable, 1..280 chars)
+//   - body: string (required, immutable, 1..5000 chars)
+//   - date: string (required, immutable, YYYY-MM-DD)
+//   - read: bool (required)
+//   - archived: bool (required)
+//   - hasAttachment: bool (required, immutable)
+//   - attachmentName: string (optional, immutable, 1..120 chars)
+//
+// Collection: users/{userId}/recipients
+// Document ID: {recipientId}
+// Fields:
+//   - id: string (required, == recipientId, 1..64 chars)
+//   - name: string (required, 1..120 chars)
+//   - iban: string (required, 15..42 chars)
+//   - bic: string (required, 8..20 chars)
+//   - note: string (optional, 0..200 chars)
+//
+// ===============================================================
+// Access Matrix (All Collections Strictly Private to Owner)
+// ===============================================================
+//
+// - /users/{userId}:
+//     get: owner; list: deny; create: owner (uid == userId);
+//     update: owner (mutable: fullName, email, phone, preferences); delete: deny
+// - /users/{userId}/accounts/{accountId}:
+//     read: owner; create: owner (id == accountId, userId == userId);
+//     update: owner (mutable: name, balance, availableBalance); delete: deny
+// - /users/{userId}/transactions/{transactionId}:
+//     read: owner; create: owner (id == transactionId); update: deny; delete: deny
+// - /users/{userId}/cards/{cardId}:
+//     read: owner; create: owner (id == cardId);
+//     update: owner (mutable: status, onlinePayments, foreignPayments, contactless,
+//       applePay, googlePay, dailyLimit, monthlyLimit, pinLastChanged); delete: deny
+// - /users/{userId}/standingOrders/{orderId}:
+//     read: owner; create: owner (id == orderId, status == 'active');
+//     update: owner (mutable: status, amount, purpose); delete: owner
+// - /users/{userId}/holdings/{holdingId}:
+//     read: owner; create: owner (id == holdingId);
+//     update: owner (mutable: quantity); delete: deny
+// - /users/{userId}/depotOrders/{orderId}:
+//     read: owner; create: owner (id == orderId); update: deny; delete: deny
+// - /users/{userId}/messages/{messageId}:
+//     read: owner; create: owner (id == messageId);
+//     update: owner (mutable: read, archived); delete: deny
+// - /users/{userId}/recipients/{recipientId}:
+//     read: owner; create: owner (id == recipientId); update: deny; delete: owner
+// - All other paths: deny
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Core Auth & Utility Helpers
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged(userId) {
+      return request.resource.data.uid == userId &&
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return 'uid' in resource.data &&
+             'uid' in request.resource.data &&
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function affectedKeysOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() >= 3 &&
+             email.size() <= 320 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    function isIsoDate(val) {
+      return val is string &&
+             val.size() == 10 &&
+             val.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
+    }
+
+    function isIsoTimestamp(val) {
+      return val is string &&
+             val.size() >= 20 &&
+             val.size() <= 40 &&
+             val.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?Z$");
+    }
+
+    function isNumberInRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    // ===============================================================
+    // Domain Validators (Applied on both create and update)
+    // ===============================================================
+
+    function isValidPreferences(prefs) {
+      return prefs is map &&
+             prefs.keys().hasAll([
+               'darkMode',
+               'privacyMode',
+               'pushTransactions',
+               'pushSecurity',
+               'pushOffers',
+               'language'
+             ]) &&
+             prefs.keys().hasOnly([
+               'darkMode',
+               'privacyMode',
+               'pushTransactions',
+               'pushSecurity',
+               'pushOffers',
+               'language'
+             ]) &&
+             prefs.darkMode is bool &&
+             prefs.privacyMode is bool &&
+             prefs.pushTransactions is bool &&
+             prefs.pushSecurity is bool &&
+             prefs.pushOffers is bool &&
+             prefs.language in ['de', 'en'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+               'uid',
+               'loginName',
+               'fullName',
+               'email',
+               'phone',
+               'customerSince',
+               'tier',
+               'preferences',
+               'seeded'
+             ]) &&
+             data.keys().hasOnly([
+               'uid',
+               'loginName',
+               'fullName',
+               'email',
+               'phone',
+               'customerSince',
+               'tier',
+               'preferences',
+               'seeded'
+             ]) &&
+             isBoundedString(data.uid, 1, 128) &&
+             isBoundedString(data.loginName, 1, 120) &&
+             isBoundedString(data.fullName, 1, 120) &&
+             isValidEmail(data.email) &&
+             isBoundedString(data.phone, 1, 40) &&
+             isIsoDate(data.customerSince) &&
+             data.tier in ['Aktivstatus', 'Standard'] &&
+             isValidPreferences(data.preferences) &&
+             data.seeded is bool;
+    }
+
+    function isValidAccount(data) {
+      return data.keys().hasAll([
+               'id',
+               'userId',
+               'name',
+               'productName',
+               'type',
+               'iban',
+               'bic',
+               'balance',
+               'availableBalance',
+               'currency',
+               'status',
+               'color'
+             ]) &&
+             data.keys().hasOnly([
+               'id',
+               'userId',
+               'name',
+               'productName',
+               'type',
+               'iban',
+               'bic',
+               'balance',
+               'availableBalance',
+               'currency',
+               'interestRate',
+               'creditLimit',
+               'overdraftLimit',
+               'status',
+               'color'
+             ]) &&
+             isBoundedString(data.id, 1, 64) &&
+             isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.name, 1, 80) &&
+             isBoundedString(data.productName, 1, 80) &&
+             data.type in ['checking', 'savings', 'joint', 'credit'] &&
+             isBoundedString(data.iban, 15, 42) &&
+             isBoundedString(data.bic, 8, 20) &&
+             isNumberInRange(data.balance, -1000000, 100000000) &&
+             isNumberInRange(data.availableBalance, 0, 100000000) &&
+             data.currency == 'EUR' &&
+             (!('interestRate' in data) || isNumberInRange(data.interestRate, 0, 25)) &&
+             (!('creditLimit' in data) || isNumberInRange(data.creditLimit, 0, 1000000)) &&
+             (!('overdraftLimit' in data) || isNumberInRange(data.overdraftLimit, 0, 1000000)) &&
+             data.status in ['active', 'restricted'] &&
+             data.color in ['sky', 'navy', 'teal', 'slate'];
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+               'id',
+               'accountId',
+               'bookingDate',
+               'valutaDate',
+               'counterparty',
+               'purpose',
+               'amount',
+               'currency',
+               'category',
+               'status',
+               'kind'
+             ]) &&
+             data.keys().hasOnly([
+               'id',
+               'accountId',
+               'bookingDate',
+               'valutaDate',
+               'counterparty',
+               'counterpartyIban',
+               'counterpartyBic',
+               'purpose',
+               'amount',
+               'currency',
+               'category',
+               'status',
+               'kind'
+             ]) &&
+             isBoundedString(data.id, 1, 64) &&
+             isBoundedString(data.accountId, 1, 64) &&
+             isIsoDate(data.bookingDate) &&
+             isIsoDate(data.valutaDate) &&
+             isBoundedString(data.counterparty, 1, 140) &&
+             (!('counterpartyIban' in data) || isBoundedString(data.counterpartyIban, 1, 42)) &&
+             (!('counterpartyBic' in data) || isBoundedString(data.counterpartyBic, 1, 20)) &&
+             isBoundedString(data.purpose, 0, 280) &&
+             isNumberInRange(data.amount, -100000000, 100000000) &&
+             data.currency == 'EUR' &&
+             data.category in [
+               'gehalt',
+               'wohnen',
+               'lebensmittel',
+               'mobilität',
+               'freizeit',
+               'shopping',
+               'gesundheit',
+               'zinsen',
+               'umbuchung',
+               'investment',
+               'abos',
+               'sonstiges'
+             ] &&
+             data.status in ['booked', 'pending'] &&
+             data.kind in [
+               'sepa',
+               'instant',
+               'card',
+               'direct_debit',
+               'internal',
+               'salary',
+               'interest',
+               'depot'
+             ];
+    }
+
+    function isValidCard(data) {
+      return data.keys().hasAll([
+               'id',
+               'accountId',
+               'holderName',
+               'type',
+               'label',
+               'maskedNumber',
+               'last4',
+               'expiry',
+               'cvv',
+               'status',
+               'onlinePayments',
+               'foreignPayments',
+               'contactless',
+               'applePay',
+               'googlePay',
+               'dailyLimit',
+               'monthlyLimit',
+               'monthlySpent',
+               'pinLastChanged'
+             ]) &&
+             data.keys().hasOnly([
+               'id',
+               'accountId',
+               'holderName',
+               'type',
+               'label',
+               'maskedNumber',
+               'last4',
+               'expiry',
+               'cvv',
+               'status',
+               'onlinePayments',
+               'foreignPayments',
+               'contactless',
+               'applePay',
+               'googlePay',
+               'dailyLimit',
+               'monthlyLimit',
+               'monthlySpent',
+               'pinLastChanged'
+             ]) &&
+             isBoundedString(data.id, 1, 64) &&
+             isBoundedString(data.accountId, 1, 64) &&
+             isBoundedString(data.holderName, 1, 100) &&
+             data.type in ['Visa Debit', 'Visa Credit'] &&
+             isBoundedString(data.label, 1, 80) &&
+             isBoundedString(data.maskedNumber, 1, 32) &&
+             data.last4 is string && data.last4.size() == 4 && data.last4.matches("^[0-9]{4}$") &&
+             data.expiry is string && data.expiry.size() == 5 && data.expiry.matches("^[0-9]{2}/[0-9]{2}$") &&
+             isBoundedString(data.cvv, 3, 6) &&
+             data.status in ['active', 'frozen'] &&
+             data.onlinePayments is bool &&
+             data.foreignPayments is bool &&
+             data.contactless is bool &&
+             data.applePay is bool &&
+             data.googlePay is bool &&
+             isNumberInRange(data.dailyLimit, 250, 10000) &&
+             isNumberInRange(data.monthlyLimit, 250, 50000) &&
+             isNumberInRange(data.monthlySpent, 0, 1000000) &&
+             isIsoDate(data.pinLastChanged);
+    }
+
+    function isValidStandingOrder(data) {
+      return data.keys().hasAll([
+               'id',
+               'accountId',
+               'recipient',
+               'iban',
+               'amount',
+               'purpose',
+               'interval',
+               'executionDay',
+               'nextExecution',
+               'status'
+             ]) &&
+             data.keys().hasOnly([
+               'id',
+               'accountId',
+               'recipient',
+               'iban',
+               'amount',
+               'purpose',
+               'interval',
+               'executionDay',
+               'nextExecution',
+               'status'
+             ]) &&
+             isBoundedString(data.id, 1, 64) &&
+             isBoundedString(data.accountId, 1, 64) &&
+             isBoundedString(data.recipient, 1, 120) &&
+             isBoundedString(data.iban, 15, 42) &&
+             data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
+             isBoundedString(data.purpose, 0, 200) &&
+             data.interval in ['monthly', 'quarterly', 'weekly'] &&
+             data.executionDay is int && data.executionDay >= 1 && data.executionDay <= 28 &&
+             isIsoDate(data.nextExecution) &&
+             data.status in ['active', 'paused'];
+    }
+
+    function isValidHolding(data) {
+      return data.keys().hasAll([
+               'id',
+               'isin',
+               'wkn',
+               'name',
+               'shortName',
+               'assetClass',
+               'quantity',
+               'avgBuyPrice',
+               'currentPrice',
+               'dayChangePct'
+             ]) &&
+             data.keys().hasOnly([
+               'id',
+               'isin',
+               'wkn',
+               'name',
+               'shortName',
+               'assetClass',
+               'quantity',
+               'avgBuyPrice',
+               'currentPrice',
+               'dayChangePct',
+               'savingsPlanMonthly'
+             ]) &&
+             isBoundedString(data.id, 1, 64) &&
+             isBoundedString(data.isin, 1, 20) &&
+             isBoundedString(data.wkn, 1, 16) &&
+             isBoundedString(data.name, 1, 140) &&
+             isBoundedString(data.shortName, 1, 80) &&
+             data.assetClass in ['ETF', 'Aktie', 'Anleihe'] &&
+             isNumberInRange(data.quantity, 0, 100000000) &&
+             data.avgBuyPrice is number && data.avgBuyPrice > 0 && data.avgBuyPrice <= 10000000 &&
+             data.currentPrice is number && data.currentPrice > 0 && data.currentPrice <= 10000000 &&
+             isNumberInRange(data.dayChangePct, -100, 1000) &&
+             (!('savingsPlanMonthly' in data) || isNumberInRange(data.savingsPlanMonthly, 0, 1000000));
+    }
+
+    function isValidDepotOrder(data) {
+      return data.keys().hasAll([
+               'id',
+               'holdingId',
+               'isin',
+               'name',
+               'side',
+               'quantity',
+               'price',
+               'fee',
+               'total',
+               'executedAt',
+               'accountId'
+             ]) &&
+             data.keys().hasOnly([
+               'id',
+               'holdingId',
+               'isin',
+               'name',
+               'side',
+               'quantity',
+               'price',
+               'fee',
+               'total',
+               'executedAt',
+               'accountId'
+             ]) &&
+             isBoundedString(data.id, 1, 64) &&
+             isBoundedString(data.holdingId, 1, 64) &&
+             isBoundedString(data.isin, 1, 20) &&
+             isBoundedString(data.name, 1, 140) &&
+             data.side in ['buy', 'sell'] &&
+             data.quantity is number && data.quantity > 0 && data.quantity <= 100000000 &&
+             data.price is number && data.price > 0 && data.price <= 10000000 &&
+             isNumberInRange(data.fee, 0, 10000) &&
+             isNumberInRange(data.total, 0, 1000000000) &&
+             isIsoTimestamp(data.executedAt) &&
+             isBoundedString(data.accountId, 1, 64);
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll([
+               'id',
+               'category',
+               'title',
+               'preview',
+               'body',
+               'date',
+               'read',
+               'archived',
+               'hasAttachment'
+             ]) &&
+             data.keys().hasOnly([
+               'id',
+               'category',
+               'title',
+               'preview',
+               'body',
+               'date',
+               'read',
+               'archived',
+               'hasAttachment',
+               'attachmentName'
+             ]) &&
+             isBoundedString(data.id, 1, 64) &&
+             data.category in ['Kontoauszug', 'Zinsmitteilung', 'Sicherheit', 'Depot', 'Service'] &&
+             isBoundedString(data.title, 1, 140) &&
+             isBoundedString(data.preview, 1, 280) &&
+             isBoundedString(data.body, 1, 5000) &&
+             isIsoDate(data.date) &&
+             data.read is bool &&
+             data.archived is bool &&
+             data.hasAttachment is bool &&
+             (!('attachmentName' in data) || isBoundedString(data.attachmentName, 1, 120));
+    }
+
+    function isValidRecipient(data) {
+      return data.keys().hasAll([
+               'id',
+               'name',
+               'iban',
+               'bic'
+             ]) &&
+             data.keys().hasOnly([
+               'id',
+               'name',
+               'iban',
+               'bic',
+               'note'
+             ]) &&
+             isBoundedString(data.id, 1, 64) &&
+             isBoundedString(data.name, 1, 120) &&
+             isBoundedString(data.iban, 15, 42) &&
+             isBoundedString(data.bic, 8, 20) &&
+             (!('note' in data) || isBoundedString(data.note, 0, 200));
+    }
+
+    // ===============================================================
+    // Collection Match Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) &&
+                       uidUnchanged(userId) &&
+                       request.resource.data.seeded == true &&
+                       isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId) &&
+                       uidNotModified() &&
+                       isValidUserProfile(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['uid', 'loginName', 'customerSince', 'tier', 'seeded']) &&
+                       affectedKeysOnly(['fullName', 'email', 'phone', 'preferences']);
+      allow delete: if false;
+
+      match /accounts/{accountId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         request.resource.data.id == accountId &&
+                         request.resource.data.userId == userId &&
+                         isValidAccount(request.resource.data);
+        allow update: if isOwner(userId) &&
+                         isValidAccount(request.resource.data) &&
+                         areImmutableFieldsUnchanged([
+                           'id',
+                           'userId',
+                           'productName',
+                           'type',
+                           'iban',
+                           'bic',
+                           'currency',
+                           'interestRate',
+                           'creditLimit',
+                           'overdraftLimit',
+                           'status',
+                           'color'
+                         ]) &&
+                         affectedKeysOnly(['name', 'balance', 'availableBalance']);
+        allow delete: if false;
+      }
+
+      match /transactions/{transactionId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         request.resource.data.id == transactionId &&
+                         isValidTransaction(request.resource.data);
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      match /cards/{cardId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         request.resource.data.id == cardId &&
+                         isValidCard(request.resource.data);
+        allow update: if isOwner(userId) &&
+                         isValidCard(request.resource.data) &&
+                         areImmutableFieldsUnchanged([
+                           'id',
+                           'accountId',
+                           'holderName',
+                           'type',
+                           'label',
+                           'maskedNumber',
+                           'last4',
+                           'expiry',
+                           'cvv',
+                           'monthlySpent'
+                         ]) &&
+                         affectedKeysOnly([
+                           'status',
+                           'onlinePayments',
+                           'foreignPayments',
+                           'contactless',
+                           'applePay',
+                           'googlePay',
+                           'dailyLimit',
+                           'monthlyLimit',
+                           'pinLastChanged'
+                         ]);
+        allow delete: if false;
+      }
+
+      match /standingOrders/{orderId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         request.resource.data.id == orderId &&
+                         request.resource.data.status == 'active' &&
+                         isValidStandingOrder(request.resource.data);
+        allow update: if isOwner(userId) &&
+                         isValidStandingOrder(request.resource.data) &&
+                         areImmutableFieldsUnchanged([
+                           'id',
+                           'accountId',
+                           'recipient',
+                           'iban',
+                           'interval',
+                           'executionDay',
+                           'nextExecution'
+                         ]) &&
+                         affectedKeysOnly(['status', 'amount', 'purpose']);
+        allow delete: if isOwner(userId);
+      }
+
+      match /holdings/{holdingId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         request.resource.data.id == holdingId &&
+                         isValidHolding(request.resource.data);
+        allow update: if isOwner(userId) &&
+                         isValidHolding(request.resource.data) &&
+                         areImmutableFieldsUnchanged([
+                           'id',
+                           'isin',
+                           'wkn',
+                           'name',
+                           'shortName',
+                           'assetClass',
+                           'avgBuyPrice',
+                           'currentPrice',
+                           'dayChangePct',
+                           'savingsPlanMonthly'
+                         ]) &&
+                         affectedKeysOnly(['quantity']);
+        allow delete: if false;
+      }
+
+      match /depotOrders/{orderId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         request.resource.data.id == orderId &&
+                         isValidDepotOrder(request.resource.data);
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      match /messages/{messageId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         request.resource.data.id == messageId &&
+                         isValidMessage(request.resource.data);
+        allow update: if isOwner(userId) &&
+                         isValidMessage(request.resource.data) &&
+                         areImmutableFieldsUnchanged([
+                           'id',
+                           'category',
+                           'title',
+                           'preview',
+                           'body',
+                           'date',
+                           'hasAttachment',
+                           'attachmentName'
+                         ]) &&
+                         affectedKeysOnly(['read', 'archived']);
+        allow delete: if false;
+      }
+
+      match /recipients/{recipientId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         request.resource.data.id == recipientId &&
+                         isValidRecipient(request.resource.data);
+        allow update: if false;
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Default deny for all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

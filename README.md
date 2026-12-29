@@ -1,34 +1,29 @@
 # DKB Online-Banking
 
-Modern online banking interface modeled after the **DKB (Deutsche Kreditbank AG)** digital banking experience (`#148DEA` brand blue, dark-mode support, card-based UI) paired with a full local TypeScript backend API.
-
-
-## Zugangsdaten
-- **Anmeldename:** `kunde.dkb`
-- **Passwort / PIN:** `123456`
-- **Beispielkonto Mara:** `kunde2.dkb` / `f1gL2OBNUjvaM7`
-- Simulated **DKB-App Freigabe (2FA)** confirmation is shown for login and transfers ≥ 1.000 €.
+Modern online banking interface modeled after the **DKB (Deutsche Kreditbank AG)** digital banking experience (`#148DEA` brand blue, dark-mode support, card-based UI), powered by **Firebase Authentication**, **Cloud Firestore**, and **Google Cloud Run**.
 
 ## Features
+- **Authentication & Persistence (Firebase):**
+  - Google Sign-In via **Firebase Authentication** (`src/lib/firebase.ts`)
+  - Automatic starter account seeding per signed-in user in **Cloud Firestore** (`dkb-banking-db`)
+  - Owner-scoped Firestore Security Rules (`firestore.rules`) aligned with `firebase-blueprint.json`
 - **Frontend (React 19 + Vite + Tailwind CSS v4):**
-  - Modern DKB login flow with simulated 2FA push modal, password visibility toggle, and dark mode
-  - **Finanzstatus** dashboard with total net worth, account cards (inline rename & copy IBAN), quick internal transfer, and 6-month cashflow chart
+  - **Finanzstatus** dashboard with total net worth, account cards (inline rename & copy IBAN), quick internal transfer, and cashflow chart
   - **Umsätze** with live search, account/category/direction filters, detail drawer, and CSV export
-  - **Überweisen** with SEPA transfer, Echtzeit-Überweisung, internal Umbuchung, IBAN mod-97 validation, saved recipients, and full **Daueraufträge** CRUD
-  - **Kartenverwaltung** with interactive Visa Debit & Credit renders, freeze/unfreeze, online/foreign/contactless toggles, spending limit slider, and simulated PIN change
-  - **Depot** with SVG performance chart, ETF/stock/bond holdings, and simulated buy/sell orders settled against the Girokonto
+  - **Überweisen** with SEPA transfer, Echtzeit-Überweisung, internal Umbuchung, IBAN mod-97 validation, simulated 2FA push modal for transfers ≥ 1.000 €, saved recipients, and full **Daueraufträge** CRUD
+  - **Kartenverwaltung** with interactive Visa Debit & Credit renders, freeze/unfreeze, online/foreign/contactless toggles, spending limit sliders, and simulated PIN change
+  - **Depot** with SVG performance chart, ETF/stock holdings, and simulated buy/sell orders settled atomically against the Girokonto
   - **Postfach** with inbox/archive, read/unread state, unread badge, and downloadable statements
   - **Analysen** with monthly cashflow comparison and category spending breakdown
   - **Einstellungen** for profile updates, dark mode, and privacy mode
-- **Backend (`server/` + `api/`):**
-  - Zero-dependency Node TypeScript HTTP API mounted seamlessly in Vite dev/preview middleware, standalone `npm run start`, and Vercel (`api/index.ts`)
-  - Scrypt password hashing, signed session tokens (`HttpOnly` cookie + Bearer fallback), IBAN mod-97 validation, persistent JSON store (`server/data/dkb.json`) with read-only serverless fallback
+- **Hosting (`server/index.ts`):**
+  - Lightweight Node HTTP server serving the production Vite bundle (`dist/`) with SPA fallback and `/api/health` for Google Cloud Run
 
 ## Scripts
 ```bash
 npm install
-npm run dev        # Starts Vite + live /api/* backend on http://localhost:8080
-npm run typecheck  # Type-checks frontend and backend
+npm run dev        # Starts Vite dev server on http://localhost:8080
+npm run typecheck  # Type-checks frontend and server
 npm run build      # Builds production bundle into dist/
-npm run start      # Serves dist/ and /api/* with Node
+npm run start      # Serves dist/ and /api/health with Node
 ```

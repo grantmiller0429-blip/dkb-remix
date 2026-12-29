@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { handleApiRequest } from "./api.ts";
 
 const PORT = Number(process.env.PORT ?? 8080);
 const HOST = process.env.HOST ?? "0.0.0.0";
@@ -22,11 +21,21 @@ const MIME_TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-const server = http.createServer(async (req, res) => {
+const server = http.createServer((req, res) => {
   const urlPath = (req.url ?? "/").split("?")[0];
 
-  if (urlPath.startsWith("/api/")) {
-    await handleApiRequest(req, res);
+  if (urlPath === "/api/health") {
+    res.writeHead(200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
+    res.end(
+      JSON.stringify({
+        status: "ok",
+        service: "dkb-banking",
+        timestamp: new Date().toISOString(),
+      })
+    );
     return;
   }
 
