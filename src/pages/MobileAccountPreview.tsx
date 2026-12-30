@@ -41,7 +41,12 @@ import {
   type TransactionPreview,
 } from "@/components/TransactionPasscodeModal";
 import { useApp } from "@/context/AppContext";
-import { api, TRANSFER_SCA_THRESHOLD } from "@/lib/api";
+import {
+  api,
+  TRANSACTIONS_LOCKED,
+  TRANSACTIONS_LOCKED_MESSAGE,
+  TRANSFER_SCA_THRESHOLD,
+} from "@/lib/api";
 import {
   CATEGORY_LABELS,
   formatCurrency,
@@ -236,6 +241,10 @@ export function MobileAccountPreview({
 
   function submitQuickTransfer(e: FormEvent) {
     e.preventDefault();
+    if (TRANSACTIONS_LOCKED) {
+      toast(TRANSACTIONS_LOCKED_MESSAGE, "info");
+      return;
+    }
     const numeric = parseLocaleAmount(qtAmount);
     if (!Number.isFinite(numeric) || numeric <= 0) {
       toast("Bitte einen gültigen Betrag eingeben.", "error");
@@ -397,11 +406,28 @@ export function MobileAccountPreview({
                   <div className="mt-4 grid grid-cols-3 gap-2">
                     <button
                       type="button"
-                      onClick={() => setShowTransferSheet(true)}
-                      className="flex flex-col items-center justify-center gap-1 rounded-2xl bg-white py-2.5 text-[11px] font-bold text-dkb-navy shadow-sm transition hover:bg-sky-50 cursor-pointer"
+                      disabled={TRANSACTIONS_LOCKED}
+                      onClick={() => {
+                        if (TRANSACTIONS_LOCKED) {
+                          toast(TRANSACTIONS_LOCKED_MESSAGE, "info");
+                          return;
+                        }
+                        setShowTransferSheet(true);
+                      }}
+                      title={TRANSACTIONS_LOCKED ? TRANSACTIONS_LOCKED_MESSAGE : undefined}
+                      className="flex flex-col items-center justify-center gap-1 rounded-2xl bg-white py-2.5 text-[11px] font-bold text-dkb-navy shadow-sm transition hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                     >
-                      <ArrowLeftRight className="h-4 w-4 text-dkb" />
-                      Umbuchen
+                      {TRANSACTIONS_LOCKED ? (
+                        <>
+                          <Lock className="h-4 w-4 text-amber-600" />
+                          Gesperrt
+                        </>
+                      ) : (
+                        <>
+                          <ArrowLeftRight className="h-4 w-4 text-dkb" />
+                          Umbuchen
+                        </>
+                      )}
                     </button>
                     <button
                       type="button"
@@ -1057,10 +1083,11 @@ export function MobileAccountPreview({
 
               <button
                 type="submit"
+                disabled={TRANSACTIONS_LOCKED}
                 className="dkb-btn-primary h-11 w-full justify-center"
               >
                 <Lock className="h-4 w-4" aria-hidden="true" />
-                Mit Passcode umbuchen
+                {TRANSACTIONS_LOCKED ? "Überweisung gesperrt" : "Mit Passcode umbuchen"}
               </button>
             </form>
           </div>

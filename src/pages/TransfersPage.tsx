@@ -22,6 +22,8 @@ import {
   formatIban,
   isValidIban,
   isValidStandingOrderIban,
+  TRANSACTIONS_LOCKED,
+  TRANSACTIONS_LOCKED_MESSAGE,
   TRANSFER_SCA_THRESHOLD,
 } from "@/lib/api";
 import {
@@ -146,6 +148,10 @@ export function TransfersPage() {
   function handleTransferSubmit(e: FormEvent) {
     e.preventDefault();
     setFormError("");
+    if (TRANSACTIONS_LOCKED) {
+      setFormError(TRANSACTIONS_LOCKED_MESSAGE);
+      return;
+    }
 
     const mode = tab === "instant" ? "instant" : tab === "internal" ? "internal" : "sepa";
     if (!fromAcc) {
@@ -239,6 +245,10 @@ export function TransfersPage() {
   function handleCreateStandingOrder(e: FormEvent) {
     e.preventDefault();
     setSoError("");
+    if (TRANSACTIONS_LOCKED) {
+      setSoError(TRANSACTIONS_LOCKED_MESSAGE);
+      return;
+    }
 
     if (!fromAcc) {
       setSoError("Kein Auftraggeberkonto verfügbar.");
@@ -349,6 +359,21 @@ export function TransfersPage() {
 
   return (
     <div className="space-y-6">
+      {TRANSACTIONS_LOCKED ? (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+        >
+          <Lock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          <div>
+            <p className="font-bold">Überweisungen & Transaktionen vorübergehend gesperrt</p>
+            <p className="mt-0.5 text-xs leading-5 text-amber-800/90 dark:text-amber-200/80">
+              {TRANSACTIONS_LOCKED_MESSAGE}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
       {loadError ? (
         <div
           role="alert"
@@ -392,14 +417,24 @@ export function TransfersPage() {
             </h2>
             <button
               type="button"
+              disabled={TRANSACTIONS_LOCKED}
               onClick={() => {
                 setShowSoForm((s) => !s);
                 setSoError("");
               }}
               className="dkb-btn-primary !py-2 !text-sm"
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Neu anlegen
+              {TRANSACTIONS_LOCKED ? (
+                <>
+                  <Lock className="h-4 w-4" aria-hidden="true" />
+                  Gesperrt
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Neu anlegen
+                </>
+              )}
             </button>
           </div>
 
@@ -513,9 +548,9 @@ export function TransfersPage() {
                 >
                   Abbrechen
                 </button>
-                <button type="submit" className="dkb-btn-primary">
+                <button type="submit" disabled={TRANSACTIONS_LOCKED} className="dkb-btn-primary">
                   <Lock className="h-4 w-4" aria-hidden="true" />
-                  Mit Passcode anlegen
+                  {TRANSACTIONS_LOCKED ? "Gesperrt" : "Mit Passcode anlegen"}
                 </button>
               </div>
             </form>
@@ -779,15 +814,25 @@ export function TransfersPage() {
             <div className="flex justify-end pt-2">
               <button
                 type="submit"
-                disabled={accounts.length === 0}
+                disabled={TRANSACTIONS_LOCKED || accounts.length === 0}
+                title={TRANSACTIONS_LOCKED ? TRANSACTIONS_LOCKED_MESSAGE : undefined}
                 className="dkb-btn-primary h-12 min-w-52"
               >
-                {tab === "instant" ? (
-                  <Zap className="h-4 w-4" aria-hidden="true" />
+                {TRANSACTIONS_LOCKED ? (
+                  <>
+                    <Lock className="h-4 w-4" aria-hidden="true" />
+                    Überweisung gesperrt
+                  </>
                 ) : (
-                  <Send className="h-4 w-4" aria-hidden="true" />
+                  <>
+                    {tab === "instant" ? (
+                      <Zap className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Send className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    Auftrag ausführen
+                  </>
                 )}
-                Auftrag ausführen
               </button>
             </div>
           </form>

@@ -48,6 +48,9 @@ import {
 } from "@/lib/passcode";
 
 export const TRANSFER_SCA_THRESHOLD = 1000;
+export const TRANSACTIONS_LOCKED = true;
+export const TRANSACTIONS_LOCKED_MESSAGE =
+  "Transaktionen und Überweisungen sind vorübergehend gesperrt. Derzeit können keine Zahlungen ausgeführt werden.";
 
 export class ApiError extends Error {
   status: number;
@@ -511,6 +514,9 @@ export const api = {
     payload: TransferPayload,
     passcode: string
   ): Promise<{ status: "completed"; transaction: Transaction; message: string }> => {
+    if (TRANSACTIONS_LOCKED) {
+      throw new ApiError(423, TRANSACTIONS_LOCKED_MESSAGE);
+    }
     const uid = requireUid();
     const amount = round2(payload.amount);
     if (!["sepa", "instant", "internal"].includes(payload.mode)) {
@@ -570,6 +576,9 @@ export const api = {
     },
     passcode: string
   ): Promise<{ standingOrder: StandingOrder }> => {
+    if (TRANSACTIONS_LOCKED) {
+      throw new ApiError(423, TRANSACTIONS_LOCKED_MESSAGE);
+    }
     const uid = requireUid();
     if (!payload.accountId) {
       throw new ApiError(400, "Bitte ein Auftraggeberkonto auswählen.");
@@ -772,6 +781,9 @@ export const api = {
     },
     passcode: string
   ): Promise<{ order: DepotOrder }> => {
+    if (TRANSACTIONS_LOCKED) {
+      throw new ApiError(423, TRANSACTIONS_LOCKED_MESSAGE);
+    }
     const uid = requireUid();
     const quantity = round2(payload.quantity);
     if (!Number.isFinite(quantity) || quantity <= 0) {

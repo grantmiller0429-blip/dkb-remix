@@ -6,7 +6,7 @@ import {
   type TransactionPreview,
 } from "@/components/TransactionPasscodeModal";
 import { useApp } from "@/context/AppContext";
-import { api } from "@/lib/api";
+import { api, TRANSACTIONS_LOCKED, TRANSACTIONS_LOCKED_MESSAGE } from "@/lib/api";
 import {
   formatCurrency,
   formatPercent,
@@ -82,6 +82,10 @@ export function DepotPage() {
     accounts.find((a) => a.id === settlementAccountId) ?? accounts[0] ?? null;
 
   function openOrderModal(holding: DepotHolding, side: "buy" | "sell") {
+    if (TRANSACTIONS_LOCKED) {
+      toast(TRANSACTIONS_LOCKED_MESSAGE, "info");
+      return;
+    }
     setOrderError("");
     setQty("1");
     setOrderTarget({ holding, side });
@@ -90,6 +94,10 @@ export function DepotPage() {
   function submitOrder(e: FormEvent) {
     e.preventDefault();
     setOrderError("");
+    if (TRANSACTIONS_LOCKED) {
+      setOrderError(TRANSACTIONS_LOCKED_MESSAGE);
+      return;
+    }
     if (!orderTarget) return;
 
     const quantity = parseLocaleAmount(qty, { allowThousandsDot: false });
@@ -288,8 +296,14 @@ export function DepotPage() {
 
       {/* Holdings Table */}
       <div className="dkb-card overflow-hidden">
-        <div className="border-b border-line px-6 py-4 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-6 py-4 dark:border-slate-800">
           <h2 className="text-lg font-bold text-ink dark:text-white">Wertpapierbestand</h2>
+          {TRANSACTIONS_LOCKED ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              Orders vorübergehend gesperrt
+            </span>
+          ) : null}
         </div>
 
         <div className="overflow-x-auto">
@@ -338,15 +352,19 @@ export function DepotPage() {
                       <div className="inline-flex gap-1.5">
                         <button
                           type="button"
+                          disabled={TRANSACTIONS_LOCKED}
                           onClick={() => openOrderModal(h, "buy")}
-                          className="rounded-lg bg-dkb-soft px-2.5 py-1.5 text-xs font-semibold text-dkb hover:bg-dkb hover:text-white dark:bg-sky-500/15 dark:text-sky-300 cursor-pointer"
+                          title={TRANSACTIONS_LOCKED ? TRANSACTIONS_LOCKED_MESSAGE : undefined}
+                          className="rounded-lg bg-dkb-soft px-2.5 py-1.5 text-xs font-semibold text-dkb hover:bg-dkb hover:text-white disabled:cursor-not-allowed disabled:opacity-50 dark:bg-sky-500/15 dark:text-sky-300 cursor-pointer"
                         >
                           Kauf
                         </button>
                         <button
                           type="button"
+                          disabled={TRANSACTIONS_LOCKED}
                           onClick={() => openOrderModal(h, "sell")}
-                          className="rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-muted hover:text-ink dark:border-slate-700 dark:text-slate-300 cursor-pointer"
+                          title={TRANSACTIONS_LOCKED ? TRANSACTIONS_LOCKED_MESSAGE : undefined}
+                          className="rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 cursor-pointer"
                         >
                           Verkauf
                         </button>
@@ -485,9 +503,13 @@ export function DepotPage() {
               </div>
             </div>
 
-            <button type="submit" className="dkb-btn-primary h-11 w-full">
+            <button
+              type="submit"
+              disabled={TRANSACTIONS_LOCKED}
+              className="dkb-btn-primary h-11 w-full"
+            >
               <Lock className="h-4 w-4" aria-hidden="true" />
-              Order ausführen
+              {TRANSACTIONS_LOCKED ? "Order gesperrt" : "Order ausführen"}
             </button>
           </form>
         ) : null}

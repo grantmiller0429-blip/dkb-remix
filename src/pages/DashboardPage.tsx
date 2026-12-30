@@ -7,6 +7,7 @@ import {
   Check,
   Copy,
   CreditCard,
+  Lock,
   Pencil,
   PiggyBank,
   TrendingUp,
@@ -19,7 +20,12 @@ import {
   type TransactionPreview,
 } from "@/components/TransactionPasscodeModal";
 import { useApp } from "@/context/AppContext";
-import { api, TRANSFER_SCA_THRESHOLD } from "@/lib/api";
+import {
+  api,
+  TRANSACTIONS_LOCKED,
+  TRANSACTIONS_LOCKED_MESSAGE,
+  TRANSFER_SCA_THRESHOLD,
+} from "@/lib/api";
 import {
   CATEGORY_LABELS,
   formatCurrency,
@@ -110,6 +116,10 @@ export function DashboardPage({ onNavigate }: { onNavigate: (r: AppRoute) => voi
 
   function handleQuickTransfer(e: FormEvent) {
     e.preventDefault();
+    if (TRANSACTIONS_LOCKED) {
+      toast(TRANSACTIONS_LOCKED_MESSAGE, "info");
+      return;
+    }
     const numeric = parseLocaleAmount(qtAmount);
     if (!Number.isFinite(numeric) || numeric <= 0) {
       toast("Bitte einen gültigen Betrag größer als 0 € eingeben.", "error");
@@ -420,8 +430,19 @@ export function DashboardPage({ onNavigate }: { onNavigate: (r: AppRoute) => voi
           <section className="dkb-card p-5 sm:p-6">
             <h2 className="text-lg font-bold text-ink dark:text-white">Schnell umbuchen</h2>
             <p className="mt-0.5 text-xs text-muted dark:text-slate-400">
-              Sofortige Umbuchung zwischen deinen eigenen Konten
+              {TRANSACTIONS_LOCKED
+                ? "Umbuchungen sind vorübergehend gesperrt."
+                : "Sofortige Umbuchung zwischen deinen eigenen Konten"}
             </p>
+            {TRANSACTIONS_LOCKED ? (
+              <div
+                role="status"
+                className="mt-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+              >
+                <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Transaktionen sind derzeit gesperrt.</span>
+              </div>
+            ) : null}
             <form onSubmit={handleQuickTransfer} className="mt-4 space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -430,8 +451,9 @@ export function DashboardPage({ onNavigate }: { onNavigate: (r: AppRoute) => voi
                   </label>
                   <select
                     value={qtFrom}
+                    disabled={TRANSACTIONS_LOCKED}
                     onChange={(e) => setQtFrom(e.target.value)}
-                    className="dkb-input !py-2 !text-sm"
+                    className="dkb-input !py-2 !text-sm disabled:opacity-60"
                   >
                     {summary?.accounts.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -446,8 +468,9 @@ export function DashboardPage({ onNavigate }: { onNavigate: (r: AppRoute) => voi
                   </label>
                   <select
                     value={qtTo}
+                    disabled={TRANSACTIONS_LOCKED}
                     onChange={(e) => setQtTo(e.target.value)}
-                    className="dkb-input !py-2 !text-sm"
+                    className="dkb-input !py-2 !text-sm disabled:opacity-60"
                   >
                     {summary?.accounts.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -461,16 +484,25 @@ export function DashboardPage({ onNavigate }: { onNavigate: (r: AppRoute) => voi
                 <input
                   type="text"
                   inputMode="decimal"
+                  disabled={TRANSACTIONS_LOCKED}
                   value={qtAmount}
                   onChange={(e) => setQtAmount(e.target.value)}
                   placeholder="Betrag in €"
-                  className="dkb-input tabular-nums !py-2"
+                  className="dkb-input tabular-nums !py-2 disabled:opacity-60"
                 />
                 <button
                   type="submit"
+                  disabled={TRANSACTIONS_LOCKED}
                   className="dkb-btn-primary shrink-0 !px-5"
                 >
-                  Buchen
+                  {TRANSACTIONS_LOCKED ? (
+                    <>
+                      <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                      Gesperrt
+                    </>
+                  ) : (
+                    "Buchen"
+                  )}
                 </button>
               </div>
             </form>
