@@ -34,6 +34,70 @@ export function formatPercent(value: number): string {
   return `${sign}${value.toFixed(2).replace(".", ",")} %`;
 }
 
+/**
+ * Parses German ("1.250,50", "1.000", "250,00 €") and international ("1250.50") numeric input.
+ */
+export function parseLocaleAmount(
+  raw: string,
+  options: { allowThousandsDot?: boolean } = {}
+): number {
+  const { allowThousandsDot = true } = options;
+  const cleaned = raw.replace(/[€\s\u00A0]/g, "").replace(/EUR/gi, "").trim();
+  if (!cleaned) return Number.NaN;
+
+  const hasComma = cleaned.includes(",");
+  const hasDot = cleaned.includes(".");
+
+  if (hasComma && hasDot) {
+    // Whichever separator appears last is the decimal mark
+    if (cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")) {
+      const normalized = cleaned.replace(/\./g, "").replace(",", ".");
+      return /^\d+(\.\d+)?$/.test(normalized) ? Number(normalized) : Number.NaN;
+    }
+    const normalized = cleaned.replace(/,/g, "");
+    return /^\d+(\.\d+)?$/.test(normalized) ? Number(normalized) : Number.NaN;
+  }
+
+  if (hasComma) {
+    const parts = cleaned.split(",");
+    if (parts.length !== 2) return Number.NaN;
+    const normalized = `${parts[0]}.${parts[1]}`;
+    return /^\d+(\.\d+)?$/.test(normalized) ? Number(normalized) : Number.NaN;
+  }
+
+  if (hasDot && allowThousandsDot && /^[1-9]\d{0,2}(\.\d{3})+$/.test(cleaned)) {
+    return Number(cleaned.replace(/\./g, ""));
+  }
+
+  return /^\d+(\.\d+)?$/.test(cleaned) ? Number(cleaned) : Number.NaN;
+}
+
+/**
+ * Converts ApiError or stringified Firestore error payloads into readable user messages.
+ */
+export function formatUserError(err: unknown, fallback: string): string {
+  if (!(err instanceof Error)) return fallback;
+  const msg = err.message?.trim();
+  if (!msg) return fallback;
+
+  if (msg.startsWith("{") && msg.endsWith("}")) {
+    try {
+      const parsed = JSON.parse(msg) as { error?: string };
+      const inner = parsed.error ?? "";
+      if (/permission-denied|missing or insufficient permissions/i.test(inner)) {
+        return "Auftrag konnte nicht gespeichert werden (Berechtigung oder Datenformat abgelehnt).";
+      }
+      if (/unavailable|network|offline/i.test(inner)) {
+        return "Verbindung zu Cloud Firestore unterbrochen. Bitte erneut versuchen.";
+      }
+      if (inner) return inner;
+    } catch {
+      // fall through
+    }
+  }
+  return msg;
+}
+
 export const CATEGORY_LABELS: Record<TransactionCategory, string> = {
   gehalt: "Gehalt",
   wohnen: "Wohnen & Energie",

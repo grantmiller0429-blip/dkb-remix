@@ -34,15 +34,21 @@ import type {
   AccountsSummaryResponse,
   Card,
   Transaction,
+  TransferPayload,
 } from "@shared/types";
+import {
+  TransactionPasscodeModal,
+  type TransactionPreview,
+} from "@/components/TransactionPasscodeModal";
 import { useApp } from "@/context/AppContext";
-import { api } from "@/lib/api";
+import { api, TRANSFER_SCA_THRESHOLD } from "@/lib/api";
 import {
   CATEGORY_LABELS,
   formatCurrency,
   formatDateDe,
   formatPercent,
   formatSignedCurrency,
+  parseLocaleAmount,
 } from "@/lib/format";
 
 type MobileTab = "accounts" | "cards" | "activity" | "profile";
@@ -92,7 +98,10 @@ export function MobileAccountPreview({
   const [qtTo, setQtTo] = useState("");
   const [qtAmount, setQtAmount] = useState("");
   const [qtPurpose, setQtPurpose] = useState("");
-  const [qtSubmitting, setQtSubmitting] = useState(false);
+  const [pendingMobileTransfer, setPendingMobileTransfer] = useState<{
+    payload: TransferPayload;
+    preview: TransactionPreview;
+  } | null>(null);
 
   async function loadAll(showSpinner = false) {
     if (showSpinner) setRefreshing(true);
@@ -225,41 +234,59 @@ export function MobileAccountPreview({
     }
   }
 
-  async function submitQuickTransfer(e: FormEvent) {
+  function submitQuickTransfer(e: FormEvent) {
     e.preventDefault();
-    const numeric = Number(qtAmount.replace(",", "."));
+    const numeric = parseLocaleAmount(qtAmount);
     if (!Number.isFinite(numeric) || numeric <= 0) {
       toast("Bitte einen gültigen Betrag eingeben.", "error");
       return;
     }
-    if (!qtFrom || !qtTo || qtFrom === qtTo) {
+    const source = accounts.find((a) => a.id === qtFrom);
+    const dest = accounts.find((a) => a.id === qtTo);
+    if (!source || !dest || source.id === dest.id) {
       toast("Bitte zwei verschiedene eigene Konten wählen.", "error");
       return;
     }
+    if (source.availableBalance + 0.0001 < numeric) {
+      toast("Das verfügbare Guthaben reicht für diese Umbuchung nicht aus.", "error");
+      return;
+    }
 
-    setQtSubmitting(true);
-    try {
-      const res = await api.transfer({
-        fromAccountId: qtFrom,
-        toAccountId: qtTo,
+    const cleanPurpose = qtPurpose.trim() || "Mobile Umbuchung";
+    setPendingMobileTransfer({
+      payload: {
+        fromAccountId: source.id,
+        toAccountId: dest.id,
         mode: "internal",
         amount: numeric,
-        purpose: qtPurpose.trim() || "Mobile Umbuchung",
-      });
-      if (res.status === "completed") {
-        toast(res.message);
-        setQtAmount("");
-        setQtPurpose("");
-        setShowTransferSheet(false);
-        refreshData();
-      } else {
-        toast("Überweisungen ab 1.000 € bitte in der Web-Ansicht per 2FA freigeben.", "info");
-      }
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Umbuchung fehlgeschlagen.", "error");
-    } finally {
-      setQtSubmitting(false);
-    }
+        purpose: cleanPurpose,
+      },
+      preview: {
+        title: "Mobile Umbuchung",
+        subtitle: "Sofortige Umbuchung zwischen eigenen Konten",
+        amount: numeric,
+        details: [
+          { label: "Von Konto", value: source.name },
+          { label: "Auf Konto", value: dest.name },
+          { label: "Verwendungszweck", value: cleanPurpose },
+        ],
+        scaCode:
+          numeric >= TRANSFER_SCA_THRESHOLD
+            ? String(Math.floor(10 + Math.random() * 89))
+            : undefined,
+      },
+    });
+  }
+
+  async function handleConfirmMobileTransfer(passcode: string) {
+    if (!pendingMobileTransfer) return;
+    const res = await api.transfer(pendingMobileTransfer.payload, passcode);
+    setPendingMobileTransfer(null);
+    toast(res.message);
+    setQtAmount("");
+    setQtPurpose("");
+    setShowTransferSheet(false);
+    refreshData();
   }
 
   return (
@@ -1030,10 +1057,10 @@ export function MobileAccountPreview({
 
               <button
                 type="submit"
-                disabled={qtSubmitting}
                 className="dkb-btn-primary h-11 w-full justify-center"
               >
-                {qtSubmitting ? "Wird gebucht …" : "Jetzt umbuchen"}
+                <Lock className="h-4 w-4" aria-hidden="true" />
+                Mit Passcode umbuchen
               </button>
             </form>
           </div>
@@ -1163,6 +1190,13 @@ export function MobileAccountPreview({
             </div>
           </div>
         ) : null}
+
+        <TransactionPasscodeModal
+          open={Boolean(pendingMobileTransfer)}
+          preview={pendingMobileTransfer?.preview ?? null}
+          onConfirm={handleConfirmMobileTransfer}
+          onCancel={() => setPendingMobileTransfer(null)}
+        />
       </div>
     </div>
   );

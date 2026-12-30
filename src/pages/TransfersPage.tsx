@@ -1,7 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  AlertCircle,
   ArrowLeftRight,
   CalendarClock,
+  Lock,
   Pause,
   Play,
   Plus,
@@ -9,13 +11,47 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import type { Account, SavedRecipient, StandingOrder } from "@shared/types";
-import { TwoFactorModal } from "@/components/TwoFactorModal";
+import type { Account, SavedRecipient, StandingOrder, TransferPayload } from "@shared/types";
+import {
+  TransactionPasscodeModal,
+  type TransactionPreview,
+} from "@/components/TransactionPasscodeModal";
 import { useApp } from "@/context/AppContext";
-import { api, type LoginChallengeResponse } from "@/lib/api";
-import { formatCurrency, formatDateDe } from "@/lib/format";
+import {
+  api,
+  formatIban,
+  isValidIban,
+  isValidStandingOrderIban,
+  TRANSFER_SCA_THRESHOLD,
+} from "@/lib/api";
+import {
+  formatCurrency,
+  formatDateDe,
+  formatUserError,
+  parseLocaleAmount,
+} from "@/lib/format";
 
 type Tab = "sepa" | "instant" | "internal" | "standing";
+
+type PendingAction =
+  | {
+      kind: "transfer";
+      payload: TransferPayload;
+      preview: TransactionPreview;
+    }
+  | {
+      kind: "standing_order";
+      payload: {
+        accountId: string;
+        recipient: string;
+        iban: string;
+        amount: number;
+        purpose: string;
+        interval: StandingOrder["interval"];
+        executionDay: number;
+      };
+      preview: TransactionPreview;
+    };
 
 export function TransfersPage() {
   const { privacyMode, dataVersion, refreshData, toast } = useApp();
@@ -31,7 +67,7 @@ export function TransfersPage() {
   const [iban, setIban] = useState("");
   const [amount, setAmount] = useState("");
   const [purpose, setPurpose] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
   const [loadError, setLoadError] = useState("");
 
   // Standing order creation
@@ -41,10 +77,18 @@ export function TransfersPage() {
   const [soAmount, setSoAmount] = useState("");
   const [soPurpose, setSoPurpose] = useState("");
   const [soDay, setSoDay] = useState("1");
+  const [soError, setSoError] = useState("");
 
-  // 2FA challenge for >= 1000 EUR
-  const [challenge, setChallenge] = useState<LoginChallengeResponse | null>(null);
-  const [approving, setApproving] = useState(false);
+  // Mandatory passcode confirmation before executing any transaction
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+
+  const recipientRef = useRef<HTMLInputElement>(null);
+  const ibanRef = useRef<HTMLInputElement>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const toAccountRef = useRef<HTMLSelectElement>(null);
+  const soRecipientRef = useRef<HTMLInputElement>(null);
+  const soIbanRef = useRef<HTMLInputElement>(null);
+  const soAmountRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -55,27 +99,41 @@ export function TransfersPage() {
         const errors: string[] = [];
         if (accountsResult.status === "fulfilled") {
           const nextAccounts = accountsResult.value.accounts;
-          const nextFromAccountId = nextAccounts.some((account) => account.id === fromAccountId)
-            ? fromAccountId
-            : nextAccounts[0]?.id ?? "";
           setAccounts(nextAccounts);
-          setFromAccountId(nextFromAccountId);
-          setToAccountId((current) =>
-            nextAccounts.some((account) => account.id === current && account.id !== nextFromAccountId)
-              ? current
-              : nextAccounts.find((account) => account.id !== nextFromAccountId)?.id ?? ""
-          );
+          setFromAccountId((currentFrom) => {
+            const resolvedFrom = nextAccounts.some((account) => account.id === currentFrom)
+              ? currentFrom
+              : nextAccounts[0]?.id ?? "";
+            setToAccountId((currentTo) =>
+              nextAccounts.some((account) => account.id === currentTo && account.id !== resolvedFrom)
+                ? currentTo
+                : nextAccounts.find((account) => account.id !== resolvedFrom)?.id ?? ""
+            );
+            return resolvedFrom;
+          });
         } else {
-          errors.push(accountsResult.reason instanceof Error ? accountsResult.reason.message : "Konten konnten nicht geladen werden.");
+          errors.push(formatUserError(accountsResult.reason, "Konten konnten nicht geladen werden."));
         }
-        if (recipientsResult.status === "fulfilled") setRecipients(recipientsResult.value.recipients);
-        else errors.push(recipientsResult.reason instanceof Error ? recipientsResult.reason.message : "Empfänger konnten nicht geladen werden.");
-        if (ordersResult.status === "fulfilled") setStandingOrders(ordersResult.value.standingOrders);
-        else errors.push(ordersResult.reason instanceof Error ? ordersResult.reason.message : "Daueraufträge konnten nicht geladen werden.");
+        if (recipientsResult.status === "fulfilled") {
+          setRecipients(recipientsResult.value.recipients);
+        } else {
+          errors.push(
+            formatUserError(recipientsResult.reason, "Empfänger konnten nicht geladen werden.")
+          );
+        }
+        if (ordersResult.status === "fulfilled") {
+          setStandingOrders(ordersResult.value.standingOrders);
+        } else {
+          errors.push(
+            formatUserError(ordersResult.reason, "Daueraufträge konnten nicht geladen werden.")
+          );
+        }
         setLoadError(errors.join(" "));
       })
       .catch((err: unknown) => {
-        if (active) setLoadError(err instanceof Error ? err.message : "Überweisungsdaten konnten nicht geladen werden.");
+        if (active) {
+          setLoadError(formatUserError(err, "Überweisungsdaten konnten nicht geladen werden."));
+        }
       });
     return () => {
       active = false;
@@ -83,94 +141,181 @@ export function TransfersPage() {
   }, [dataVersion]);
 
   const fromAcc = accounts.find((a) => a.id === fromAccountId);
+  const toAcc = accounts.find((a) => a.id === toAccountId);
 
-  async function handleTransferSubmit(e: FormEvent) {
+  function handleTransferSubmit(e: FormEvent) {
     e.preventDefault();
-    const numeric = Number(amount.replace(",", "."));
-    if (!Number.isFinite(numeric) || numeric <= 0) {
-      toast("Bitte einen gültigen Betrag größer als 0 € eingeben.", "error");
+    setFormError("");
+
+    const mode = tab === "instant" ? "instant" : tab === "internal" ? "internal" : "sepa";
+    if (!fromAcc) {
+      setFormError("Bitte ein gültiges Auftraggeberkonto auswählen.");
       return;
     }
 
-    setSubmitting(true);
-    try {
-      const mode = tab === "instant" ? "instant" : tab === "internal" ? "internal" : "sepa";
-      const res = await api.transfer({
-        fromAccountId,
-        mode,
-        toAccountId: mode === "internal" ? toAccountId : undefined,
-        recipient: mode !== "internal" ? recipient : undefined,
-        iban: mode !== "internal" ? iban : undefined,
-        amount: numeric,
-        purpose: purpose || (mode === "internal" ? "Umbuchung" : "Überweisung"),
-      });
-
-      if (res.status === "requires_2fa") {
-        setChallenge(res);
-      } else {
-        toast(res.message);
-        setAmount("");
-        setPurpose("");
-        if (mode !== "internal") {
-          setRecipient("");
-          setIban("");
-        }
-        refreshData();
+    if (mode === "internal") {
+      if (!toAcc || toAcc.id === fromAcc.id) {
+        setFormError("Bitte ein anderes eigenes Zielkonto auswählen.");
+        toAccountRef.current?.focus();
+        return;
       }
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Überweisung fehlgeschlagen.", "error");
-    } finally {
-      setSubmitting(false);
+    } else {
+      if (!recipient.trim()) {
+        setFormError("Bitte einen Empfänger eingeben.");
+        recipientRef.current?.focus();
+        return;
+      }
+      if (!isValidIban(iban)) {
+        setFormError("Bitte eine gültige IBAN eingeben (z. B. DE27 1007 7777 0209 2997 00).");
+        ibanRef.current?.focus();
+        return;
+      }
     }
+
+    const numeric = parseLocaleAmount(amount);
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+      setFormError("Bitte einen gültigen Betrag größer als 0,00 € eingeben.");
+      amountRef.current?.focus();
+      return;
+    }
+    if (fromAcc.availableBalance + 0.0001 < numeric) {
+      setFormError(
+        `Das verfügbare Guthaben (${formatCurrency(fromAcc.availableBalance, privacyMode)}) reicht für diesen Auftrag nicht aus.`
+      );
+      amountRef.current?.focus();
+      return;
+    }
+
+    const cleanPurpose = purpose.trim() || (mode === "internal" ? "Umbuchung" : "Überweisung");
+    const formattedIban = mode !== "internal" ? formatIban(iban) : undefined;
+    const payload: TransferPayload = {
+      fromAccountId: fromAcc.id,
+      mode,
+      toAccountId: mode === "internal" ? toAcc?.id : undefined,
+      recipient: mode !== "internal" ? recipient.trim() : undefined,
+      iban: formattedIban,
+      amount: numeric,
+      purpose: cleanPurpose,
+    };
+
+    const modeLabel =
+      mode === "instant"
+        ? "Echtzeit-Überweisung"
+        : mode === "internal"
+          ? "Interne Umbuchung"
+          : "SEPA-Überweisung";
+
+    const details =
+      mode === "internal"
+        ? [
+            { label: "Von Konto", value: fromAcc.name },
+            { label: "Auf Konto", value: toAcc?.name ?? "" },
+            { label: "Verwendungszweck", value: cleanPurpose },
+          ]
+        : [
+            { label: "Auftraggeber", value: fromAcc.name },
+            { label: "Empfänger", value: recipient.trim() },
+            { label: "IBAN", value: formattedIban ?? "", mono: true },
+            { label: "Verwendungszweck", value: cleanPurpose },
+          ];
+
+    setPendingAction({
+      kind: "transfer",
+      payload,
+      preview: {
+        title: modeLabel,
+        subtitle:
+          mode === "instant" ? "Sofortige Ausführung in Sekunden" : undefined,
+        amount: numeric,
+        details,
+        scaCode:
+          numeric >= TRANSFER_SCA_THRESHOLD
+            ? String(Math.floor(10 + Math.random() * 89))
+            : undefined,
+      },
+    });
   }
 
-  async function handleApprove2fa(approve: boolean) {
-    if (!challenge) return;
-    setApproving(true);
-    try {
-      const res = await api.approve2fa(challenge.challengeId, approve);
-      setChallenge(null);
-      if (res.status === "completed") {
-        toast(res.message);
-        setAmount("");
-        setPurpose("");
+  function handleCreateStandingOrder(e: FormEvent) {
+    e.preventDefault();
+    setSoError("");
+
+    if (!fromAcc) {
+      setSoError("Kein Auftraggeberkonto verfügbar.");
+      return;
+    }
+    if (!soRecipient.trim()) {
+      setSoError("Bitte einen Empfänger eingeben.");
+      soRecipientRef.current?.focus();
+      return;
+    }
+    if (!isValidStandingOrderIban(soIban)) {
+      setSoError("Bitte eine gültige IBAN (mindestens 15 Zeichen) eingeben.");
+      soIbanRef.current?.focus();
+      return;
+    }
+    const numeric = parseLocaleAmount(soAmount);
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+      setSoError("Bitte einen gültigen Betrag größer als 0,00 € eingeben.");
+      soAmountRef.current?.focus();
+      return;
+    }
+
+    const day = Math.min(28, Math.max(1, Math.round(Number(soDay) || 1)));
+    const cleanPurpose = soPurpose.trim() || "Dauerauftrag";
+    const formattedIban = formatIban(soIban);
+
+    setPendingAction({
+      kind: "standing_order",
+      payload: {
+        accountId: fromAcc.id,
+        recipient: soRecipient.trim(),
+        iban: formattedIban,
+        amount: numeric,
+        purpose: cleanPurpose,
+        interval: "monthly",
+        executionDay: day,
+      },
+      preview: {
+        title: "Neuer Dauerauftrag",
+        subtitle: `Monatlich am ${day}. eines Monats`,
+        amount: numeric,
+        details: [
+          { label: "Auftraggeber", value: fromAcc.name },
+          { label: "Empfänger", value: soRecipient.trim() },
+          { label: "IBAN", value: formattedIban, mono: true },
+          { label: "Verwendungszweck", value: cleanPurpose },
+        ],
+      },
+    });
+  }
+
+  async function handlePasscodeConfirm(passcode: string) {
+    if (!pendingAction) return;
+
+    if (pendingAction.kind === "transfer") {
+      const res = await api.transfer(pendingAction.payload, passcode);
+      setPendingAction(null);
+      toast(res.message);
+      setAmount("");
+      setPurpose("");
+      if (pendingAction.payload.mode !== "internal") {
         setRecipient("");
         setIban("");
-        refreshData();
-      } else if (res.status === "rejected") {
-        toast("Überweisung wurde abgelehnt.", "info");
       }
-    } catch (err) {
-      setChallenge(null);
-      toast(err instanceof Error ? err.message : "Freigabe fehlgeschlagen.", "error");
-    } finally {
-      setApproving(false);
-    }
-  }
-
-  async function handleCreateStandingOrder(e: FormEvent) {
-    e.preventDefault();
-    const numeric = Number(soAmount.replace(",", "."));
-    try {
-      await api.createStandingOrder({
-        accountId: fromAccountId,
-        recipient: soRecipient,
-        iban: soIban,
-        amount: numeric,
-        purpose: soPurpose || "Dauerauftrag",
-        interval: "monthly",
-        executionDay: Number(soDay) || 1,
-      });
-      toast("Dauerauftrag angelegt.");
-      setShowSoForm(false);
-      setSoRecipient("");
-      setSoIban("");
-      setSoAmount("");
-      setSoPurpose("");
       refreshData();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Dauerauftrag konnte nicht erstellt werden.", "error");
+      return;
     }
+
+    await api.createStandingOrder(pendingAction.payload, passcode);
+    setPendingAction(null);
+    toast("Dauerauftrag erfolgreich angelegt.");
+    setShowSoForm(false);
+    setSoRecipient("");
+    setSoIban("");
+    setSoAmount("");
+    setSoPurpose("");
+    refreshData();
   }
 
   async function toggleStandingOrder(so: StandingOrder) {
@@ -181,7 +326,7 @@ export function TransfersPage() {
       toast(so.status === "active" ? "Dauerauftrag pausiert." : "Dauerauftrag aktiviert.", "info");
       refreshData();
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Änderung fehlgeschlagen.", "error");
+      toast(formatUserError(err, "Änderung fehlgeschlagen."), "error");
     }
   }
 
@@ -191,7 +336,7 @@ export function TransfersPage() {
       toast("Dauerauftrag gelöscht.", "info");
       refreshData();
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Löschen fehlgeschlagen.", "error");
+      toast(formatUserError(err, "Löschen fehlgeschlagen."), "error");
     }
   }
 
@@ -205,7 +350,10 @@ export function TransfersPage() {
   return (
     <div className="space-y-6">
       {loadError ? (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+        >
           {loadError}
         </div>
       ) : null}
@@ -219,14 +367,17 @@ export function TransfersPage() {
             <button
               key={t.id}
               type="button"
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                setTab(t.id);
+                setFormError("");
+              }}
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition cursor-pointer ${
                 active
                   ? "bg-dkb text-white shadow-sm"
                   : "border border-line bg-white text-muted hover:bg-slate-50 hover:text-ink dark:border-slate-700 dark:bg-[#0d1f36] dark:text-slate-300 dark:hover:bg-slate-800"
               }`}
             >
-              <Icon className="h-4 w-4" />
+              <Icon className="h-4 w-4" aria-hidden="true" />
               {t.label}
             </button>
           );
@@ -236,44 +387,90 @@ export function TransfersPage() {
       {tab === "standing" ? (
         <div className="space-y-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-ink dark:text-white">Aktive & pausierte Daueraufträge</h2>
+            <h2 className="text-lg font-bold text-ink dark:text-white">
+              Aktive & pausierte Daueraufträge
+            </h2>
             <button
               type="button"
-              onClick={() => setShowSoForm((s) => !s)}
+              onClick={() => {
+                setShowSoForm((s) => !s);
+                setSoError("");
+              }}
               className="dkb-btn-primary !py-2 !text-sm"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Neu anlegen
             </button>
           </div>
 
           {showSoForm ? (
-            <form onSubmit={handleCreateStandingOrder} className="dkb-card grid gap-4 p-5 sm:grid-cols-2">
+            <form
+              method="post"
+              onSubmit={handleCreateStandingOrder}
+              className="dkb-card grid gap-4 p-5 sm:grid-cols-2"
+            >
+              {soError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 sm:col-span-2"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{soError}</span>
+                </div>
+              ) : null}
+
               <div>
-                <label className="mb-1 block text-xs font-semibold text-muted">Empfänger</label>
+                <label htmlFor="so-recipient" className="mb-1 block text-xs font-semibold text-muted">
+                  Empfänger
+                </label>
                 <input
+                  ref={soRecipientRef}
+                  id="so-recipient"
+                  name="soRecipient"
                   value={soRecipient}
-                  onChange={(e) => setSoRecipient(e.target.value)}
+                  onChange={(e) => {
+                    setSoRecipient(e.target.value);
+                    if (soError) setSoError("");
+                  }}
                   required
                   placeholder="Name oder Firma"
                   className="dkb-input"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-muted">IBAN</label>
+                <label htmlFor="so-iban" className="mb-1 block text-xs font-semibold text-muted">
+                  IBAN
+                </label>
                 <input
+                  ref={soIbanRef}
+                  id="so-iban"
+                  name="soIban"
                   value={soIban}
-                  onChange={(e) => setSoIban(e.target.value)}
+                  onChange={(e) => {
+                    setSoIban(e.target.value);
+                    if (soError) setSoError("");
+                  }}
                   required
-                  placeholder="DE75 1001 0010 0045 8120 99"
+                  spellCheck={false}
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  placeholder="DE27 1001 0010 0045 8120 99"
                   className="dkb-input font-mono text-sm"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-muted">Betrag (EUR)</label>
+                <label htmlFor="so-amount" className="mb-1 block text-xs font-semibold text-muted">
+                  Betrag (EUR)
+                </label>
                 <input
+                  ref={soAmountRef}
+                  id="so-amount"
+                  name="soAmount"
                   value={soAmount}
-                  onChange={(e) => setSoAmount(e.target.value)}
+                  onChange={(e) => {
+                    setSoAmount(e.target.value);
+                    if (soError) setSoError("");
+                  }}
                   required
                   inputMode="decimal"
                   placeholder="100,00"
@@ -281,8 +478,12 @@ export function TransfersPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-muted">Ausführungstag (Monat)</label>
+                <label htmlFor="so-day" className="mb-1 block text-xs font-semibold text-muted">
+                  Ausführungstag (Monat)
+                </label>
                 <input
+                  id="so-day"
+                  name="soDay"
                   type="number"
                   min={1}
                   max={28}
@@ -292,8 +493,12 @@ export function TransfersPage() {
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-semibold text-muted">Verwendungszweck</label>
+                <label htmlFor="so-purpose" className="mb-1 block text-xs font-semibold text-muted">
+                  Verwendungszweck
+                </label>
                 <input
+                  id="so-purpose"
+                  name="soPurpose"
                   value={soPurpose}
                   onChange={(e) => setSoPurpose(e.target.value)}
                   placeholder="z. B. Miete, Sparrate"
@@ -309,7 +514,8 @@ export function TransfersPage() {
                   Abbrechen
                 </button>
                 <button type="submit" className="dkb-btn-primary">
-                  Speichern
+                  <Lock className="h-4 w-4" aria-hidden="true" />
+                  Mit Passcode anlegen
                 </button>
               </div>
             </form>
@@ -354,9 +560,9 @@ export function TransfersPage() {
                       title={so.status === "active" ? "Pausieren" : "Aktivieren"}
                     >
                       {so.status === "active" ? (
-                        <Pause className="h-3.5 w-3.5" />
+                        <Pause className="h-3.5 w-3.5" aria-hidden="true" />
                       ) : (
-                        <Play className="h-3.5 w-3.5" />
+                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
                       )}
                     </button>
                     <button
@@ -365,7 +571,7 @@ export function TransfersPage() {
                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line text-red-500 hover:bg-red-50 dark:border-slate-700 dark:hover:bg-red-500/10 cursor-pointer"
                       title="Löschen"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -376,7 +582,11 @@ export function TransfersPage() {
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Transfer Form */}
-          <form onSubmit={handleTransferSubmit} className="dkb-card space-y-5 p-6 lg:col-span-8">
+          <form
+            method="post"
+            onSubmit={handleTransferSubmit}
+            className="dkb-card space-y-5 p-6 lg:col-span-8"
+          >
             <div>
               <h2 className="text-lg font-bold text-ink dark:text-white">
                 {tab === "instant"
@@ -385,18 +595,37 @@ export function TransfersPage() {
                     ? "Interne Umbuchung"
                     : "SEPA-Überweisung"}
               </h2>
-              <p className="mt-0.5 text-xs text-muted dark:text-slate-400">
-                {tab === "internal"
-                  ? "Gebührenfrei und sofort zwischen deinen eigenen Konten."
-                  : "Aufträge ab 1.000,00 € erfordern eine simulierte DKB-App Freigabe (2FA)."}
+              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted dark:text-slate-400">
+                <Lock className="h-3.5 w-3.5 shrink-0 text-dkb" aria-hidden="true" />
+                <span>
+                  {tab === "internal"
+                    ? "Gebührenfrei zwischen deinen eigenen Konten · geschützt durch Transaktions-Passcode."
+                    : "Jeder Auftrag wird vor Ausführung mit deinem Transaktions-Passcode bestätigt."}
+                </span>
               </p>
             </div>
 
+            {formError ? (
+              <div
+                id="transfer-form-error"
+                role="alert"
+                className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{formError}</span>
+              </div>
+            ) : null}
+
             <div>
-              <label className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200">
+              <label
+                htmlFor="transfer-from"
+                className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200"
+              >
                 Auftraggeberkonto
               </label>
               <select
+                id="transfer-from"
+                name="fromAccountId"
                 value={fromAccountId}
                 onChange={(e) => {
                   const nextFrom = e.target.value;
@@ -404,6 +633,7 @@ export function TransfersPage() {
                   if (toAccountId === nextFrom) {
                     setToAccountId(accounts.find((account) => account.id !== nextFrom)?.id ?? "");
                   }
+                  if (formError) setFormError("");
                 }}
                 className="dkb-input"
               >
@@ -417,12 +647,21 @@ export function TransfersPage() {
 
             {tab === "internal" ? (
               <div>
-                <label className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200">
+                <label
+                  htmlFor="transfer-to"
+                  className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200"
+                >
                   Zielkonto
                 </label>
                 <select
+                  ref={toAccountRef}
+                  id="transfer-to"
+                  name="toAccountId"
                   value={toAccountId}
-                  onChange={(e) => setToAccountId(e.target.value)}
+                  onChange={(e) => {
+                    setToAccountId(e.target.value);
+                    if (formError) setFormError("");
+                  }}
                   className="dkb-input"
                 >
                   {accounts
@@ -435,45 +674,82 @@ export function TransfersPage() {
                 </select>
               </div>
             ) : (
-              <>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200">
-                      Empfänger
-                    </label>
-                    <input
-                      value={recipient}
-                      onChange={(e) => setRecipient(e.target.value)}
-                      placeholder="Vor- und Nachname / Firma"
-                      className="dkb-input"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200">
-                      IBAN
-                    </label>
-                    <input
-                      value={iban}
-                      onChange={(e) => setIban(e.target.value)}
-                      placeholder="DE27 1007 7777 0209 2997 00"
-                      className="dkb-input font-mono text-sm"
-                    />
-                  </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="transfer-recipient"
+                    className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200"
+                  >
+                    Empfänger
+                  </label>
+                  <input
+                    ref={recipientRef}
+                    id="transfer-recipient"
+                    name="recipient"
+                    value={recipient}
+                    onChange={(e) => {
+                      setRecipient(e.target.value);
+                      if (formError) setFormError("");
+                    }}
+                    placeholder="Vor- und Nachname / Firma"
+                    enterKeyHint="next"
+                    aria-invalid={Boolean(formError && !recipient.trim())}
+                    className="dkb-input"
+                    required
+                  />
                 </div>
-              </>
+                <div>
+                  <label
+                    htmlFor="transfer-iban"
+                    className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200"
+                  >
+                    IBAN
+                  </label>
+                  <input
+                    ref={ibanRef}
+                    id="transfer-iban"
+                    name="iban"
+                    value={iban}
+                    onChange={(e) => {
+                      setIban(e.target.value);
+                      if (formError) setFormError("");
+                    }}
+                    spellCheck={false}
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    enterKeyHint="next"
+                    placeholder="DE27 1007 7777 0209 2997 00"
+                    aria-invalid={Boolean(formError && !isValidIban(iban))}
+                    className="dkb-input font-mono text-sm"
+                    required
+                  />
+                </div>
+              </div>
             )}
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200">
+                <label
+                  htmlFor="transfer-amount"
+                  className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200"
+                >
                   Betrag (EUR)
                 </label>
                 <input
+                  ref={amountRef}
+                  id="transfer-amount"
+                  name="amount"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  onChange={(e) => {
+                    setAmount(e.target.value);
+                    if (formError) setFormError("");
+                  }}
                   inputMode="decimal"
+                  enterKeyHint="next"
                   placeholder="0,00"
+                  aria-invalid={Boolean(formError && !(parseLocaleAmount(amount) > 0))}
                   className="dkb-input tabular-nums text-lg font-semibold"
+                  required
                 />
                 {fromAcc ? (
                   <p className="mt-1 text-xs text-muted dark:text-slate-400">
@@ -482,12 +758,18 @@ export function TransfersPage() {
                 ) : null}
               </div>
               <div>
-                <label className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200">
+                <label
+                  htmlFor="transfer-purpose"
+                  className="mb-1.5 block text-sm font-semibold text-ink dark:text-slate-200"
+                >
                   Verwendungszweck
                 </label>
                 <input
+                  id="transfer-purpose"
+                  name="purpose"
                   value={purpose}
                   onChange={(e) => setPurpose(e.target.value)}
+                  enterKeyHint="done"
                   placeholder="z. B. Rechnung 2026-481"
                   className="dkb-input"
                 />
@@ -497,15 +779,15 @@ export function TransfersPage() {
             <div className="flex justify-end pt-2">
               <button
                 type="submit"
-                disabled={submitting || accounts.length === 0}
+                disabled={accounts.length === 0}
                 className="dkb-btn-primary h-12 min-w-52"
               >
                 {tab === "instant" ? (
-                  <Zap className="h-4 w-4" />
+                  <Zap className="h-4 w-4" aria-hidden="true" />
                 ) : (
-                  <Send className="h-4 w-4" />
+                  <Send className="h-4 w-4" aria-hidden="true" />
                 )}
-                {submitting ? "Wird ausgeführt …" : "Auftrag ausführen"}
+                Auftrag ausführen
               </button>
             </div>
           </form>
@@ -525,6 +807,7 @@ export function TransfersPage() {
                       if (tab === "internal") setTab("sepa");
                       setRecipient(r.name);
                       setIban(r.iban);
+                      setFormError("");
                     }}
                     className="w-full rounded-xl border border-line p-3 text-left transition hover:border-dkb hover:bg-dkb-soft/50 dark:border-slate-700/70 dark:hover:bg-sky-500/10 cursor-pointer"
                   >
@@ -545,14 +828,11 @@ export function TransfersPage() {
         </div>
       )}
 
-      <TwoFactorModal
-        open={Boolean(challenge)}
-        summary={challenge?.summary ?? ""}
-        verificationCode={challenge?.verificationCode ?? ""}
-        expiresAt={challenge?.expiresAt ?? Date.now()}
-        loading={approving}
-        onApprove={() => void handleApprove2fa(true)}
-        onReject={() => void handleApprove2fa(false)}
+      <TransactionPasscodeModal
+        open={Boolean(pendingAction)}
+        preview={pendingAction?.preview ?? null}
+        onConfirm={handlePasscodeConfirm}
+        onCancel={() => setPendingAction(null)}
       />
     </div>
   );

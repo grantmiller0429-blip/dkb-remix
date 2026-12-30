@@ -39,9 +39,15 @@ import {
   OperationType,
 } from "@/lib/firebase";
 import { createStarterBankingData, type FirestoreUserProfile } from "@/lib/seedData";
+import {
+  changeTransactionPasscode,
+  hasTransactionPasscode,
+  resetTransactionPasscode,
+  setTransactionPasscode,
+  verifyTransactionPasscode,
+} from "@/lib/passcode";
 
-const TRANSFER_2FA_THRESHOLD = 1000;
-const CHALLENGE_TTL_MS = 1000 * 60 * 5;
+export const TRANSFER_SCA_THRESHOLD = 1000;
 
 export class ApiError extends Error {
   status: number;
@@ -65,15 +71,6 @@ export interface LoginSuccessResponse {
   user: UserProfile;
 }
 
-interface PendingTransferChallenge {
-  userId: string;
-  payload: TransferPayload;
-  verificationCode: string;
-  expiresAt: number;
-}
-
-const pendingChallenges = new Map<string, PendingTransferChallenge>();
-
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
@@ -90,27 +87,24 @@ function makeId(prefix: string): string {
   return `${prefix}-${rand}`;
 }
 
-export function isValidIban(raw: string): boolean {
-  const iban = raw.replace(/\s+/g, "").toUpperCase();
-  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return false;
-  const rearranged = iban.slice(4) + iban.slice(0, 4);
-  let remainder = 0;
-  for (let i = 0; i < rearranged.length; i++) {
-    const code = rearranged.charCodeAt(i);
-    const digits = code >= 65 && code <= 90 ? String(code - 55) : rearranged[i];
-    for (let j = 0; j < digits.length; j++) {
-      remainder = (remainder * 10 + Number(digits[j])) % 97;
-    }
-  }
-  return remainder === 1;
-}
-
 export function formatIban(raw: string): string {
   return raw
-    .replace(/\s+/g, "")
+    .replace(/[\s-]+/g, "")
     .toUpperCase()
     .replace(/(.{4})/g, "$1 ")
     .trim();
+}
+
+export function isValidIban(raw: string): boolean {
+  const iban = raw.replace(/[\s-]+/g, "").toUpperCase();
+  if (iban.length < 6 || iban.length > 34) return false;
+  return /^[A-Z0-9]{6,34}$/.test(iban);
+}
+
+export function isValidStandingOrderIban(raw: string): boolean {
+  if (!isValidIban(raw)) return false;
+  const formatted = formatIban(raw);
+  return formatted.length >= 15 && formatted.length <= 42;
 }
 
 function requireUid(): string {
@@ -232,21 +226,22 @@ async function listSubcollection<T>(uid: string, subcollection: string): Promise
 }
 
 async function executeTransferBatch(uid: string, payload: TransferPayload): Promise<Transaction> {
+  const amount = round2(payload.amount);
   const accounts = await listSubcollection<Account>(uid, "accounts");
   const source = accounts.find((a) => a.id === payload.fromAccountId);
   if (!source) {
     throw new ApiError(400, "Auftraggeberkonto wurde nicht gefunden.");
   }
-  if (!Number.isFinite(payload.amount) || payload.amount <= 0) {
+  if (!Number.isFinite(amount) || amount <= 0) {
     throw new ApiError(400, "Bitte einen gültigen Betrag größer als 0 € eingeben.");
   }
-  if (source.availableBalance < payload.amount) {
+  if (source.availableBalance + 0.0001 < amount) {
     throw new ApiError(400, "Das verfügbare Guthaben reicht für diese Überweisung nicht aus.");
   }
 
   const date = todayIso();
   const txId = makeId("tx");
-  const purpose = (payload.purpose || "Überweisung").trim().slice(0, 280);
+  const purpose = (payload.purpose?.trim() || (payload.mode === "internal" ? "Umbuchung" : "Überweisung")).slice(0, 280);
   const transaction: Transaction = {
     id: txId,
     accountId: source.id,
@@ -255,7 +250,7 @@ async function executeTransferBatch(uid: string, payload: TransferPayload): Prom
     counterparty: (payload.mode === "internal" ? "Umbuchung" : (payload.recipient ?? "").trim()).slice(0, 140),
     counterpartyIban: payload.mode === "internal" ? undefined : formatIban(payload.iban ?? "").slice(0, 42),
     purpose,
-    amount: -round2(payload.amount),
+    amount: -amount,
     currency: "EUR",
     category: payload.mode === "internal" ? "umbuchung" : "sonstiges",
     status: "booked",
@@ -264,6 +259,8 @@ async function executeTransferBatch(uid: string, payload: TransferPayload): Prom
 
   const batch = writeBatch(db);
   const sourceRef = doc(db, "users", uid, "accounts", source.id);
+  const nextSourceBalance = round2(source.balance - amount);
+  const nextSourceAvailable = Math.max(0, round2(source.availableBalance - amount));
 
   if (payload.mode === "internal") {
     const destination = accounts.find((a) => a.id === payload.toAccountId);
@@ -273,12 +270,12 @@ async function executeTransferBatch(uid: string, payload: TransferPayload): Prom
     transaction.counterparty = destination.name.slice(0, 140);
 
     batch.update(sourceRef, {
-      balance: round2(source.balance - payload.amount),
-      availableBalance: round2(source.availableBalance - payload.amount),
+      balance: nextSourceBalance,
+      availableBalance: nextSourceAvailable,
     });
     batch.update(doc(db, "users", uid, "accounts", destination.id), {
-      balance: round2(destination.balance + payload.amount),
-      availableBalance: round2(destination.availableBalance + payload.amount),
+      balance: round2(destination.balance + amount),
+      availableBalance: round2(destination.availableBalance + amount),
     });
 
     const inflowTx: Transaction = {
@@ -287,7 +284,7 @@ async function executeTransferBatch(uid: string, payload: TransferPayload): Prom
       accountId: destination.id,
       counterparty: source.name.slice(0, 140),
       counterpartyIban: source.iban.slice(0, 42),
-      amount: round2(payload.amount),
+      amount,
     };
     batch.set(
       doc(db, "users", uid, "transactions", transaction.id),
@@ -303,8 +300,8 @@ async function executeTransferBatch(uid: string, payload: TransferPayload): Prom
       throw new ApiError(400, "Bitte einen Empfänger und eine gültige IBAN eingeben.");
     }
     batch.update(sourceRef, {
-      balance: round2(source.balance - payload.amount),
-      availableBalance: round2(source.availableBalance - payload.amount),
+      balance: nextSourceBalance,
+      availableBalance: nextSourceAvailable,
     });
     batch.set(
       doc(db, "users", uid, "transactions", transaction.id),
@@ -319,6 +316,16 @@ async function executeTransferBatch(uid: string, payload: TransferPayload): Prom
   }
 
   return transaction;
+}
+
+async function assertValidPasscode(uid: string, passcode: string): Promise<void> {
+  const result = await verifyTransactionPasscode(uid, passcode);
+  if (!result.ok) {
+    throw new ApiError(
+      403,
+      result.error ?? "Ungültiger Transaktions-Passcode. Transaktion wurde nicht ausgeführt."
+    );
+  }
 }
 
 export const api = {
@@ -342,9 +349,28 @@ export const api = {
   },
 
   logout: async (): Promise<void> => {
-    pendingChallenges.clear();
     seededUid = null;
     await signOut(auth);
+  },
+
+  hasTransactionPasscode: (): boolean => {
+    const uid = auth.currentUser?.uid;
+    return uid ? hasTransactionPasscode(uid) : false;
+  },
+
+  setTransactionPasscode: async (passcode: string): Promise<void> => {
+    const uid = requireUid();
+    await setTransactionPasscode(uid, passcode);
+  },
+
+  changeTransactionPasscode: async (currentPasscode: string, nextPasscode: string): Promise<void> => {
+    const uid = requireUid();
+    await changeTransactionPasscode(uid, currentPasscode, nextPasscode);
+  },
+
+  resetTransactionPasscode: (): void => {
+    const uid = requireUid();
+    resetTransactionPasscode(uid);
   },
 
   me: async (): Promise<AuthMeResponse> => {
@@ -482,16 +508,15 @@ export const api = {
   },
 
   transfer: async (
-    payload: TransferPayload
-  ): Promise<
-    | { status: "completed"; transaction: Transaction; message: string }
-    | LoginChallengeResponse
-  > => {
+    payload: TransferPayload,
+    passcode: string
+  ): Promise<{ status: "completed"; transaction: Transaction; message: string }> => {
     const uid = requireUid();
+    const amount = round2(payload.amount);
     if (!["sepa", "instant", "internal"].includes(payload.mode)) {
       throw new ApiError(400, "Ungültige Überweisungsart.");
     }
-    if (!Number.isFinite(payload.amount) || payload.amount <= 0) {
+    if (!Number.isFinite(amount) || amount <= 0) {
       throw new ApiError(400, "Bitte einen gültigen Betrag größer als 0 € eingeben.");
     }
 
@@ -500,7 +525,7 @@ export const api = {
     if (!source) {
       throw new ApiError(400, "Auftraggeberkonto wurde nicht gefunden.");
     }
-    if (source.availableBalance < payload.amount) {
+    if (source.availableBalance + 0.0001 < amount) {
       throw new ApiError(400, "Das verfügbare Guthaben reicht für diese Überweisung nicht aus.");
     }
     if (payload.mode === "internal") {
@@ -512,67 +537,18 @@ export const api = {
       throw new ApiError(400, "Bitte einen Empfänger und eine gültige IBAN eingeben.");
     }
 
-    if (payload.amount >= TRANSFER_2FA_THRESHOLD) {
-      const challengeId = makeId("chl");
-      const expiresAt = Date.now() + CHALLENGE_TTL_MS;
-      const verificationCode = String(Math.floor(10 + Math.random() * 89));
-      pendingChallenges.set(challengeId, {
-        userId: uid,
-        payload,
-        verificationCode,
-        expiresAt,
-      });
-      return {
-        status: "requires_2fa",
-        challengeId,
-        verificationCode,
-        expiresAt,
-        summary: `${
-          payload.mode === "instant"
-            ? "Echtzeit-Überweisung"
-            : payload.mode === "internal"
-              ? "Umbuchung"
-              : "SEPA-Überweisung"
-        } über ${payload.amount.toFixed(2).replace(".", ",")} €`,
-      };
-    }
+    await assertValidPasscode(uid, passcode);
 
-    const transaction = await executeTransferBatch(uid, payload);
+    const transaction = await executeTransferBatch(uid, { ...payload, amount });
     return {
       status: "completed",
       transaction,
       message:
         payload.mode === "instant"
           ? "Echtzeit-Überweisung erfolgreich ausgeführt."
-          : "Überweisung erfolgreich ausgeführt.",
-    };
-  },
-
-  approve2fa: async (
-    challengeId: string,
-    approve: boolean
-  ): Promise<
-    | LoginSuccessResponse
-    | { status: "completed"; transaction: Transaction; message: string }
-    | { status: "rejected"; message: string }
-  > => {
-    const uid = requireUid();
-    const challenge = pendingChallenges.get(challengeId);
-    if (!challenge || challenge.userId !== uid || challenge.expiresAt <= Date.now()) {
-      pendingChallenges.delete(challengeId);
-      throw new ApiError(404, "Freigabe-Anfrage abgelaufen oder nicht gefunden.");
-    }
-
-    pendingChallenges.delete(challengeId);
-    if (!approve) {
-      return { status: "rejected", message: "Freigabe wurde abgelehnt." };
-    }
-
-    const transaction = await executeTransferBatch(uid, challenge.payload);
-    return {
-      status: "completed",
-      transaction,
-      message: "Überweisung erfolgreich ausgeführt.",
+          : payload.mode === "internal"
+            ? "Umbuchung erfolgreich ausgeführt."
+            : "Überweisung erfolgreich ausgeführt.",
     };
   },
 
@@ -582,22 +558,32 @@ export const api = {
     return { standingOrders };
   },
 
-  createStandingOrder: async (payload: {
-    accountId: string;
-    recipient: string;
-    iban: string;
-    amount: number;
-    purpose: string;
-    interval: StandingOrder["interval"];
-    executionDay: number;
-  }): Promise<{ standingOrder: StandingOrder }> => {
+  createStandingOrder: async (
+    payload: {
+      accountId: string;
+      recipient: string;
+      iban: string;
+      amount: number;
+      purpose: string;
+      interval: StandingOrder["interval"];
+      executionDay: number;
+    },
+    passcode: string
+  ): Promise<{ standingOrder: StandingOrder }> => {
     const uid = requireUid();
-    if (!payload.recipient.trim() || !isValidIban(payload.iban)) {
-      throw new ApiError(400, "Bitte Empfänger und eine gültige IBAN eingeben.");
+    if (!payload.accountId) {
+      throw new ApiError(400, "Bitte ein Auftraggeberkonto auswählen.");
     }
-    if (!Number.isFinite(payload.amount) || payload.amount <= 0) {
+    if (!payload.recipient.trim() || !isValidStandingOrderIban(payload.iban)) {
+      throw new ApiError(400, "Bitte Empfänger und eine gültige IBAN (mindestens 15 Zeichen) eingeben.");
+    }
+    const amount = round2(payload.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
       throw new ApiError(400, "Bitte einen gültigen Betrag größer als 0 € eingeben.");
     }
+
+    await assertValidPasscode(uid, passcode);
+
     const day = Math.min(28, Math.max(1, Math.round(payload.executionDay || 1)));
     const now = new Date();
     const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, day);
@@ -606,7 +592,7 @@ export const api = {
       accountId: payload.accountId,
       recipient: payload.recipient.trim().slice(0, 120),
       iban: formatIban(payload.iban).slice(0, 42),
-      amount: round2(payload.amount),
+      amount,
       purpose: (payload.purpose || "Dauerauftrag").trim().slice(0, 200),
       interval: payload.interval,
       executionDay: day,
@@ -777,14 +763,18 @@ export const api = {
     };
   },
 
-  placeDepotOrder: async (payload: {
-    holdingId: string;
-    side: "buy" | "sell";
-    quantity: number;
-    accountId: string;
-  }): Promise<{ order: DepotOrder }> => {
+  placeDepotOrder: async (
+    payload: {
+      holdingId: string;
+      side: "buy" | "sell";
+      quantity: number;
+      accountId: string;
+    },
+    passcode: string
+  ): Promise<{ order: DepotOrder }> => {
     const uid = requireUid();
-    if (!Number.isFinite(payload.quantity) || payload.quantity <= 0) {
+    const quantity = round2(payload.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
       throw new ApiError(400, "Bitte eine gültige Stückzahl eingeben.");
     }
 
@@ -808,27 +798,29 @@ export const api = {
     const holding = holdingSnap.data() as DepotHolding;
     const account = accountSnap.data() as Account;
     const fee = 1.5;
-    const gross = round2(payload.quantity * holding.currentPrice);
+    const gross = round2(quantity * holding.currentPrice);
     const total = payload.side === "buy" ? round2(gross + fee) : round2(Math.max(0, gross - fee));
 
-    if (payload.side === "buy" && account.availableBalance < total) {
-      throw new ApiError(400, "Verfügbares Guthaben auf dem Girokonto reicht nicht aus.");
+    if (payload.side === "buy" && account.availableBalance + 0.0001 < total) {
+      throw new ApiError(400, "Verfügbares Guthaben auf dem Verrechnungskonto reicht nicht aus.");
     }
-    if (payload.side === "sell" && holding.quantity < payload.quantity) {
+    if (payload.side === "sell" && holding.quantity + 0.0001 < quantity) {
       throw new ApiError(400, "Nicht genügend Stücke im Depot vorhanden.");
     }
 
+    await assertValidPasscode(uid, passcode);
+
     const nextQty =
       payload.side === "buy"
-        ? round2(holding.quantity + payload.quantity)
-        : round2(holding.quantity - payload.quantity);
+        ? round2(holding.quantity + quantity)
+        : Math.max(0, round2(holding.quantity - quantity));
     const nextBalance =
       payload.side === "buy"
         ? round2(account.balance - total)
         : round2(account.balance + total);
     const nextAvailable =
       payload.side === "buy"
-        ? round2(account.availableBalance - total)
+        ? Math.max(0, round2(account.availableBalance - total))
         : round2(account.availableBalance + total);
 
     const order: DepotOrder = {
@@ -837,7 +829,7 @@ export const api = {
       isin: holding.isin,
       name: holding.name,
       side: payload.side,
-      quantity: round2(payload.quantity),
+      quantity,
       price: holding.currentPrice,
       fee,
       total,
@@ -852,7 +844,7 @@ export const api = {
       bookingDate: date,
       valutaDate: date,
       counterparty: `DKB Depot (${holding.shortName})`.slice(0, 140),
-      purpose: `${payload.side === "buy" ? "Kauf" : "Verkauf"} ${payload.quantity}x ${holding.isin}`.slice(0, 280),
+      purpose: `${payload.side === "buy" ? "Kauf" : "Verkauf"} ${quantity}x ${holding.isin}`.slice(0, 280),
       amount: payload.side === "buy" ? -total : total,
       currency: "EUR",
       category: "investment",

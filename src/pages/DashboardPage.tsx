@@ -12,16 +12,22 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
-import type { Account, AccountsSummaryResponse, AnalyticsResponse, Transaction } from "@shared/types";
+import type { Account, AccountsSummaryResponse, AnalyticsResponse, Transaction, TransferPayload } from "@shared/types";
 import type { AppRoute } from "@/components/AppShell";
+import {
+  TransactionPasscodeModal,
+  type TransactionPreview,
+} from "@/components/TransactionPasscodeModal";
 import { useApp } from "@/context/AppContext";
-import { api } from "@/lib/api";
+import { api, TRANSFER_SCA_THRESHOLD } from "@/lib/api";
 import {
   CATEGORY_LABELS,
   formatCurrency,
   formatDateDe,
   formatPercent,
   formatSignedCurrency,
+  formatUserError,
+  parseLocaleAmount,
 } from "@/lib/format";
 
 const ACCOUNT_GRADIENTS: Record<Account["color"], string> = {
@@ -45,7 +51,10 @@ export function DashboardPage({ onNavigate }: { onNavigate: (r: AppRoute) => voi
   const [qtFrom, setQtFrom] = useState("acc-giro");
   const [qtTo, setQtTo] = useState("acc-tagesgeld");
   const [qtAmount, setQtAmount] = useState("250");
-  const [qtLoading, setQtLoading] = useState(false);
+  const [pendingQuickTransfer, setPendingQuickTransfer] = useState<{
+    payload: TransferPayload;
+    preview: TransactionPreview;
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -56,10 +65,18 @@ export function DashboardPage({ onNavigate }: { onNavigate: (r: AppRoute) => voi
         setSummary(acc);
         setRecentTx(tx.transactions);
         setAnalytics(an);
+        setQtFrom((current) =>
+          acc.accounts.some((a) => a.id === current) ? current : acc.accounts[0]?.id ?? ""
+        );
+        setQtTo((current) =>
+          acc.accounts.some((a) => a.id === current)
+            ? current
+            : acc.accounts[1]?.id ?? acc.accounts[0]?.id ?? ""
+        );
       })
       .catch((err) => {
         if (!active) return;
-        toast(err instanceof Error ? err.message : "Daten konnten nicht geladen werden.", "error");
+        toast(formatUserError(err, "Daten konnten nicht geladen werden."), "error");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -87,36 +104,60 @@ export function DashboardPage({ onNavigate }: { onNavigate: (r: AppRoute) => voi
       refreshData();
       toast("Kontoname aktualisiert.");
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Speichern fehlgeschlagen.", "error");
+      toast(formatUserError(err, "Speichern fehlgeschlagen."), "error");
     }
   }
 
-  async function handleQuickTransfer(e: FormEvent) {
+  function handleQuickTransfer(e: FormEvent) {
     e.preventDefault();
-    const numeric = Number(qtAmount.replace(",", "."));
+    const numeric = parseLocaleAmount(qtAmount);
     if (!Number.isFinite(numeric) || numeric <= 0) {
-      toast("Bitte einen gültigen Betrag eingeben.", "error");
+      toast("Bitte einen gültigen Betrag größer als 0 € eingeben.", "error");
       return;
     }
-    setQtLoading(true);
-    try {
-      const res = await api.transfer({
-        fromAccountId: qtFrom,
-        toAccountId: qtTo,
+    const source = summary?.accounts.find((a) => a.id === qtFrom);
+    const dest = summary?.accounts.find((a) => a.id === qtTo);
+    if (!source || !dest || source.id === dest.id) {
+      toast("Bitte zwei verschiedene eigene Konten auswählen.", "error");
+      return;
+    }
+    if (source.availableBalance + 0.0001 < numeric) {
+      toast("Das verfügbare Guthaben reicht für diese Umbuchung nicht aus.", "error");
+      return;
+    }
+
+    setPendingQuickTransfer({
+      payload: {
+        fromAccountId: source.id,
+        toAccountId: dest.id,
         mode: "internal",
         amount: numeric,
         purpose: "Schnell-Umbuchung",
-      });
-      if (res.status === "completed") {
-        toast(res.message);
-        setQtAmount("");
-        refreshData();
-      }
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Umbuchung fehlgeschlagen.", "error");
-    } finally {
-      setQtLoading(false);
-    }
+      },
+      preview: {
+        title: "Schnell-Umbuchung",
+        subtitle: "Sofortige Umbuchung zwischen eigenen Konten",
+        amount: numeric,
+        details: [
+          { label: "Von Konto", value: source.name },
+          { label: "Auf Konto", value: dest.name },
+          { label: "Verwendungszweck", value: "Schnell-Umbuchung" },
+        ],
+        scaCode:
+          numeric >= TRANSFER_SCA_THRESHOLD
+            ? String(Math.floor(10 + Math.random() * 89))
+            : undefined,
+      },
+    });
+  }
+
+  async function handleConfirmQuickTransfer(passcode: string) {
+    if (!pendingQuickTransfer) return;
+    const res = await api.transfer(pendingQuickTransfer.payload, passcode);
+    setPendingQuickTransfer(null);
+    toast(res.message);
+    setQtAmount("");
+    refreshData();
   }
 
   if (loading && !summary) {
@@ -427,10 +468,9 @@ export function DashboardPage({ onNavigate }: { onNavigate: (r: AppRoute) => voi
                 />
                 <button
                   type="submit"
-                  disabled={qtLoading}
                   className="dkb-btn-primary shrink-0 !px-5"
                 >
-                  {qtLoading ? "…" : "Buchen"}
+                  Buchen
                 </button>
               </div>
             </form>
@@ -493,6 +533,13 @@ export function DashboardPage({ onNavigate }: { onNavigate: (r: AppRoute) => voi
           </section>
         </div>
       </div>
+
+      <TransactionPasscodeModal
+        open={Boolean(pendingQuickTransfer)}
+        preview={pendingQuickTransfer?.preview ?? null}
+        onConfirm={handleConfirmQuickTransfer}
+        onCancel={() => setPendingQuickTransfer(null)}
+      />
     </div>
   );
 }

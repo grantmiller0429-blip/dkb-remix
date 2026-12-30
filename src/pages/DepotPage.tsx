@@ -1,51 +1,188 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { ArrowDownRight, ArrowUpRight, TrendingUp, X } from "lucide-react";
-import type { DepotHolding, DepotResponse } from "@shared/types";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { AlertCircle, ArrowDownRight, ArrowUpRight, Lock, TrendingUp, X } from "lucide-react";
+import type { Account, DepotHolding, DepotResponse } from "@shared/types";
+import {
+  TransactionPasscodeModal,
+  type TransactionPreview,
+} from "@/components/TransactionPasscodeModal";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
-import { formatCurrency, formatPercent } from "@/lib/format";
+import {
+  formatCurrency,
+  formatPercent,
+  formatUserError,
+  parseLocaleAmount,
+} from "@/lib/format";
+
+interface PendingDepotOrder {
+  holding: DepotHolding;
+  side: "buy" | "sell";
+  quantity: number;
+  accountId: string;
+  preview: TransactionPreview;
+}
 
 export function DepotPage() {
   const { privacyMode, dataVersion, refreshData, toast } = useApp();
   const [depot, setDepot] = useState<DepotResponse | null>(null);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [loadError, setLoadError] = useState("");
   const [orderTarget, setOrderTarget] = useState<{
     holding: DepotHolding;
     side: "buy" | "sell";
   } | null>(null);
+  const [settlementAccountId, setSettlementAccountId] = useState("");
   const [qty, setQty] = useState("1");
-  const [submitting, setSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState("");
+  const [pendingOrder, setPendingOrder] = useState<PendingDepotOrder | null>(null);
+
+  const orderDialogRef = useRef<HTMLDialogElement>(null);
+  const qtyInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    api.depot().then(setDepot).catch(() => {});
+    let active = true;
+    setLoadError("");
+    Promise.all([api.depot(), api.accounts()])
+      .then(([depotRes, accountsRes]) => {
+        if (!active) return;
+        setDepot(depotRes);
+        const nextAccounts = accountsRes.accounts;
+        setAccounts(nextAccounts);
+        setSettlementAccountId((current) => {
+          if (nextAccounts.some((a) => a.id === current)) return current;
+          const preferred =
+            nextAccounts.find((a) => a.id === "acc-giro") ??
+            nextAccounts.find((a) => a.type === "checking") ??
+            nextAccounts[0];
+          return preferred?.id ?? "";
+        });
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setLoadError(formatUserError(err, "Depotdaten konnten nicht geladen werden."));
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [dataVersion]);
 
-  async function submitOrder(e: FormEvent) {
+  useEffect(() => {
+    const dialog = orderDialogRef.current;
+    if (!dialog) return;
+    if (orderTarget && !pendingOrder) {
+      if (!dialog.open) dialog.showModal();
+      requestAnimationFrame(() => qtyInputRef.current?.focus());
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [orderTarget, pendingOrder]);
+
+  const settlementAccount =
+    accounts.find((a) => a.id === settlementAccountId) ?? accounts[0] ?? null;
+
+  function openOrderModal(holding: DepotHolding, side: "buy" | "sell") {
+    setOrderError("");
+    setQty("1");
+    setOrderTarget({ holding, side });
+  }
+
+  function submitOrder(e: FormEvent) {
     e.preventDefault();
+    setOrderError("");
     if (!orderTarget) return;
-    const quantity = Number(qty.replace(",", "."));
+
+    const quantity = parseLocaleAmount(qty, { allowThousandsDot: false });
     if (!Number.isFinite(quantity) || quantity <= 0) {
-      toast("Bitte gültige Stückzahl eingeben.", "error");
+      setOrderError("Bitte eine gültige Stückzahl größer als 0 eingeben.");
+      qtyInputRef.current?.focus();
       return;
     }
-    setSubmitting(true);
-    try {
-      await api.placeDepotOrder({
-        holdingId: orderTarget.holding.id,
-        side: orderTarget.side,
-        quantity,
-        accountId: "acc-giro",
-      });
-      toast(
-        `${orderTarget.side === "buy" ? "Kauf" : "Verkauf"} über ${quantity}x ${orderTarget.holding.shortName} ausgeführt.`
-      );
-      setOrderTarget(null);
-      setQty("1");
-      refreshData();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Order fehlgeschlagen.", "error");
-    } finally {
-      setSubmitting(false);
+
+    if (!settlementAccount) {
+      setOrderError("Kein Verrechnungskonto gefunden.");
+      return;
     }
+
+    const fee = 1.5;
+    const gross = Math.round((quantity * orderTarget.holding.currentPrice + Number.EPSILON) * 100) / 100;
+    const total =
+      orderTarget.side === "buy"
+        ? Math.round((gross + fee + Number.EPSILON) * 100) / 100
+        : Math.round((Math.max(0, gross - fee) + Number.EPSILON) * 100) / 100;
+
+    if (orderTarget.side === "buy" && settlementAccount.availableBalance + 0.0001 < total) {
+      setOrderError(
+        `Verfügbares Guthaben auf ${settlementAccount.name} (${formatCurrency(
+          settlementAccount.availableBalance,
+          privacyMode
+        )}) reicht für ${formatCurrency(total)} nicht aus.`
+      );
+      qtyInputRef.current?.focus();
+      return;
+    }
+
+    if (orderTarget.side === "sell" && orderTarget.holding.quantity + 0.0001 < quantity) {
+      setOrderError(
+        `Nicht genügend Stücke im Depot (verfügbar: ${orderTarget.holding.quantity
+          .toFixed(2)
+          .replace(".", ",")} Stk.).`
+      );
+      qtyInputRef.current?.focus();
+      return;
+    }
+
+    setPendingOrder({
+      holding: orderTarget.holding,
+      side: orderTarget.side,
+      quantity,
+      accountId: settlementAccount.id,
+      preview: {
+        title: orderTarget.side === "buy" ? "Wertpapier-Kauforder" : "Wertpapier-Verkaufsorder",
+        subtitle: `${orderTarget.holding.shortName} (${orderTarget.holding.isin})`,
+        amount: total,
+        details: [
+          { label: "Wertpapier", value: orderTarget.holding.name },
+          { label: "Stückzahl", value: `${quantity.toFixed(2).replace(".", ",")} Stk.` },
+          { label: "Kurs", value: formatCurrency(orderTarget.holding.currentPrice) },
+          { label: "Orderentgelt", value: "1,50 €" },
+          { label: "Verrechnungskonto", value: settlementAccount.name },
+        ],
+      },
+    });
+  }
+
+  async function handleConfirmOrderPasscode(passcode: string) {
+    if (!pendingOrder) return;
+    await api.placeDepotOrder(
+      {
+        holdingId: pendingOrder.holding.id,
+        side: pendingOrder.side,
+        quantity: pendingOrder.quantity,
+        accountId: pendingOrder.accountId,
+      },
+      passcode
+    );
+    toast(
+      `${pendingOrder.side === "buy" ? "Kauf" : "Verkauf"} über ${pendingOrder.quantity}x ${
+        pendingOrder.holding.shortName
+      } ausgeführt.`
+    );
+    setPendingOrder(null);
+    setOrderTarget(null);
+    setQty("1");
+    refreshData();
+  }
+
+  if (loadError) {
+    return (
+      <div
+        role="alert"
+        className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+      >
+        {loadError}
+      </div>
+    );
   }
 
   if (!depot) {
@@ -63,6 +200,9 @@ export function DepotPage() {
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(" ");
+
+  const parsedQty = parseLocaleAmount(qty, { allowThousandsDot: false });
+  const safeQty = Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 0;
 
   return (
     <div className="space-y-6">
@@ -85,9 +225,9 @@ export function DepotPage() {
                 }`}
               >
                 {depot.totalGain >= 0 ? (
-                  <ArrowUpRight className="h-3.5 w-3.5" />
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                 ) : (
-                  <ArrowDownRight className="h-3.5 w-3.5" />
+                  <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
                 {formatCurrency(depot.totalGain, privacyMode)} ({formatPercent(depot.totalGainPct)})
               </span>
@@ -117,7 +257,7 @@ export function DepotPage() {
               <h2 className="text-lg font-bold text-ink dark:text-white">Wertentwicklung</h2>
               <p className="text-xs text-muted dark:text-slate-400">Letzte 6 Monate (simuliert)</p>
             </div>
-            <TrendingUp className="h-5 w-5 text-dkb" />
+            <TrendingUp className="h-5 w-5 text-dkb" aria-hidden="true" />
           </div>
 
           <div className="h-44 w-full">
@@ -128,10 +268,7 @@ export function DepotPage() {
                   <stop offset="100%" stopColor="#148dea" stopOpacity="0" />
                 </linearGradient>
               </defs>
-              <polygon
-                points={`0,100 ${svgPoints} 100,100`}
-                fill="url(#depotFill)"
-              />
+              <polygon points={`0,100 ${svgPoints} 100,100`} fill="url(#depotFill)" />
               <polyline
                 points={svgPoints}
                 fill="none"
@@ -201,14 +338,14 @@ export function DepotPage() {
                       <div className="inline-flex gap-1.5">
                         <button
                           type="button"
-                          onClick={() => setOrderTarget({ holding: h, side: "buy" })}
+                          onClick={() => openOrderModal(h, "buy")}
                           className="rounded-lg bg-dkb-soft px-2.5 py-1.5 text-xs font-semibold text-dkb hover:bg-dkb hover:text-white dark:bg-sky-500/15 dark:text-sky-300 cursor-pointer"
                         >
                           Kauf
                         </button>
                         <button
                           type="button"
-                          onClick={() => setOrderTarget({ holding: h, side: "sell" })}
+                          onClick={() => openOrderModal(h, "sell")}
                           className="rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-muted hover:text-ink dark:border-slate-700 dark:text-slate-300 cursor-pointer"
                         >
                           Verkauf
@@ -223,22 +360,27 @@ export function DepotPage() {
         </div>
       </div>
 
-      {/* Order Modal */}
-      {orderTarget ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
-          onClick={() => setOrderTarget(null)}
-        >
+      {/* Native Order Modal */}
+      <dialog
+        ref={orderDialogRef}
+        aria-labelledby="depot-order-heading"
+        onCancel={(e) => {
+          e.preventDefault();
+          setOrderTarget(null);
+        }}
+        className="w-full max-w-md text-ink dark:text-white"
+      >
+        {orderTarget ? (
           <form
+            method="post"
             onSubmit={submitOrder}
-            onClick={(e) => e.stopPropagation()}
-            className="dkb-card animate-fade-in w-full max-w-md space-y-4 p-6"
+            className="dkb-card animate-fade-in w-full space-y-4 p-6"
           >
-            <div className="flex items-start justify-between">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-lg font-bold text-ink dark:text-white">
+                <h1 id="depot-order-heading" className="text-lg font-bold text-ink dark:text-white">
                   {orderTarget.side === "buy" ? "Wertpapier kaufen" : "Wertpapier verkaufen"}
-                </h3>
+                </h1>
                 <p className="text-xs text-muted dark:text-slate-400">
                   {orderTarget.holding.name} ({orderTarget.holding.isin})
                 </p>
@@ -246,22 +388,74 @@ export function DepotPage() {
               <button
                 type="button"
                 onClick={() => setOrderTarget(null)}
-                className="rounded-lg p-1 text-muted hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                aria-label="Order-Dialog schließen"
+                className="rounded-lg p-1.5 text-muted hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
-                <X className="h-5 w-5" />
+                <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
+            {orderError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{orderError}</span>
+              </div>
+            ) : null}
+
             <div>
-              <label className="mb-1 block text-sm font-semibold text-ink dark:text-slate-200">
+              <label
+                htmlFor="depot-settlement-account"
+                className="mb-1 block text-sm font-semibold text-ink dark:text-slate-200"
+              >
+                Verrechnungskonto
+              </label>
+              <select
+                id="depot-settlement-account"
+                name="accountId"
+                value={settlementAccountId}
+                onChange={(e) => {
+                  setSettlementAccountId(e.target.value);
+                  if (orderError) setOrderError("");
+                }}
+                className="dkb-input"
+              >
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} · {formatCurrency(a.availableBalance, privacyMode)} verfügbar
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="depot-order-qty"
+                className="mb-1 block text-sm font-semibold text-ink dark:text-slate-200"
+              >
                 Stückzahl
               </label>
               <input
+                ref={qtyInputRef}
+                id="depot-order-qty"
+                name="quantity"
                 value={qty}
-                onChange={(e) => setQty(e.target.value)}
+                onChange={(e) => {
+                  setQty(e.target.value);
+                  if (orderError) setOrderError("");
+                }}
                 inputMode="decimal"
+                enterKeyHint="done"
                 className="dkb-input tabular-nums text-lg font-semibold"
+                required
               />
+              {orderTarget.side === "sell" ? (
+                <p className="mt-1 text-xs text-muted dark:text-slate-400">
+                  Bestand: {orderTarget.holding.quantity.toFixed(2).replace(".", ",")} Stück
+                </p>
+              ) : null}
             </div>
 
             <div className="rounded-xl border border-line bg-canvas p-3 text-xs dark:border-slate-700 dark:bg-slate-900/50">
@@ -279,26 +473,32 @@ export function DepotPage() {
                 <span>Geschätzt</span>
                 <span className="tabular-nums">
                   {formatCurrency(
-                    Math.max(
-                      0,
-                      (Number(qty.replace(",", ".")) || 0) * orderTarget.holding.currentPrice +
-                        (orderTarget.side === "buy" ? 1.5 : -1.5)
-                    )
+                    safeQty > 0
+                      ? Math.max(
+                          0,
+                          safeQty * orderTarget.holding.currentPrice +
+                            (orderTarget.side === "buy" ? 1.5 : -1.5)
+                        )
+                      : 0
                   )}
                 </span>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="dkb-btn-primary h-11 w-full"
-            >
-              {submitting ? "Wird ausgeführt …" : "Order ausführen"}
+            <button type="submit" className="dkb-btn-primary h-11 w-full">
+              <Lock className="h-4 w-4" aria-hidden="true" />
+              Order ausführen
             </button>
           </form>
-        </div>
-      ) : null}
+        ) : null}
+      </dialog>
+
+      <TransactionPasscodeModal
+        open={Boolean(pendingOrder)}
+        preview={pendingOrder?.preview ?? null}
+        onConfirm={handleConfirmOrderPasscode}
+        onCancel={() => setPendingOrder(null)}
+      />
     </div>
   );
 }
