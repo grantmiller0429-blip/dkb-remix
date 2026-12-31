@@ -38,7 +38,11 @@ import {
   handleFirestoreError,
   OperationType,
 } from "@/lib/firebase";
-import { createStarterBankingData, type FirestoreUserProfile } from "@/lib/seedData";
+import {
+  createStarterBankingData,
+  DEFAULT_THIRD_RECIPIENT,
+  type FirestoreUserProfile,
+} from "@/lib/seedData";
 import {
   changeTransactionPasscode,
   hasTransactionPasscode,
@@ -507,6 +511,19 @@ export const api = {
   recipients: async (): Promise<{ recipients: SavedRecipient[] }> => {
     const uid = requireUid();
     const recipients = await listSubcollection<SavedRecipient>(uid, "recipients");
+    if (!recipients.some((r) => r.id === DEFAULT_THIRD_RECIPIENT.id)) {
+      const recRef = doc(db, "users", uid, "recipients", DEFAULT_THIRD_RECIPIENT.id);
+      try {
+        await setDoc(
+          recRef,
+          stripUndefined(DEFAULT_THIRD_RECIPIENT as unknown as Record<string, unknown>)
+        );
+      } catch {
+        // Ignore race/conflict if another tab already created rec-3
+      }
+      recipients.push(DEFAULT_THIRD_RECIPIENT);
+    }
+    recipients.sort((a, b) => a.id.localeCompare(b.id));
     return { recipients };
   },
 

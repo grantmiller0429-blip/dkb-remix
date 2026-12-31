@@ -377,6 +377,7 @@ export function createStarterBankingData(params: {
       iban: "DE27 1001 0010 0045 8120 99",
       bic: "PBNKDEFFXXX",
     },
+    DEFAULT_THIRD_RECIPIENT,
   ];
 
   return {
@@ -390,3 +391,11 @@ export function createStarterBankingData(params: {
     recipients,
   };
 }
+
+export const DEFAULT_THIRD_RECIPIENT: SavedRecipient = {
+  id: "rec-3",
+  name: "Clara Lindner",
+  iban: "DE19 5004 0000 0184 9273 00",
+  bic: "COBADEFFXXX",
+  note: "Commerzbank · Privat",
+};

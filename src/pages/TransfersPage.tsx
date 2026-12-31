@@ -860,6 +860,9 @@ export function TransfersPage() {
                     <p className="mt-0.5 font-mono text-[11px] text-muted dark:text-slate-400">
                       {r.iban}
                     </p>
+                    <p className="mt-0.5 font-mono text-[10px] text-muted/80 dark:text-slate-500">
+                      BIC: {r.bic}
+                    </p>
                     {r.note ? (
                       <span className="mt-1 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-muted dark:bg-slate-800 dark:text-slate-400">
                         {r.note}
