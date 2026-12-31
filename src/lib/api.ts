@@ -48,7 +48,7 @@ import {
 } from "@/lib/passcode";
 
 export const TRANSFER_SCA_THRESHOLD = 1000;
-export const TRANSACTIONS_LOCKED = true;
+export const TRANSACTIONS_LOCKED: boolean = false;
 export const TRANSACTIONS_LOCKED_MESSAGE =
   "Transaktionen und Überweisungen sind vorübergehend gesperrt. Derzeit können keine Zahlungen ausgeführt werden.";
 
