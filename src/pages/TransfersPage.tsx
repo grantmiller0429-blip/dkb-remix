@@ -359,21 +359,6 @@ export function TransfersPage() {
 
   return (
     <div className="space-y-6">
-      {TRANSACTIONS_LOCKED ? (
-        <div
-          role="status"
-          className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
-        >
-          <Lock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-          <div>
-            <p className="font-bold">Überweisungen & Transaktionen vorübergehend gesperrt</p>
-            <p className="mt-0.5 text-xs leading-5 text-amber-800/90 dark:text-amber-200/80">
-              {TRANSACTIONS_LOCKED_MESSAGE}
-            </p>
-          </div>
-        </div>
-      ) : null}
-
       {loadError ? (
         <div
           role="alert"

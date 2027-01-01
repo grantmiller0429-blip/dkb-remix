@@ -296,14 +296,8 @@ export function DepotPage() {
 
       {/* Holdings Table */}
       <div className="dkb-card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-6 py-4 dark:border-slate-800">
+        <div className="border-b border-line px-6 py-4 dark:border-slate-800">
           <h2 className="text-lg font-bold text-ink dark:text-white">Wertpapierbestand</h2>
-          {TRANSACTIONS_LOCKED ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
-              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              Orders vorübergehend gesperrt
-            </span>
-          ) : null}
         </div>
 
         <div className="overflow-x-auto">
